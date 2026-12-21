@@ -36,7 +36,7 @@ Privacy
 Audio Catcher runs completely locally inside your browser. Detected audio links are stored only temporarily in memory for each open tab and are cleared when the tab navigates, closes, or when you click Clear. No browsing history, personal data, or analytics are collected or sent to any developer server.
 
 Support
-For questions, bug reports, or feedback, visit https://github.com/ex0skeleton/audio-downloader/issues or email iscreaminpain000@gmail.com.
+For questions, bug reports, or feedback, visit https://github.com/ex0skeleton/audio-downloader/issues or email hasan.abid469@gmail.com.
 
 **Category** [REQUIRED]
 Productivity
@@ -118,7 +118,7 @@ Source file: [`privacy.html`](./privacy.html) (hosted live via GitHub Pages).
 ## Developer Info
 
 - **Publisher Name**: `ex0skeleton` (use your Microsoft Partner Center publisher display name)
-- **Contact Email**: `iscreaminpain000@gmail.com` (update in Partner Center and `privacy.html` if you prefer another email)
+- **Contact Email**: `hasan.abid469@gmail.com` (update in Partner Center and `privacy.html` if you prefer another email)
 - **Support URL**: `https://github.com/ex0skeleton/audio-downloader/issues`
 - **Homepage URL**: `https://ex0skeleton.github.io/audio-downloader/`
 
@@ -142,7 +142,7 @@ Source file: [`privacy.html`](./privacy.html) (hosted live via GitHub Pages).
 4. Under **Availability**, choose **Public** (searchable in Edge Add-ons) or **Unlisted** (installable only by your direct link).
 5. Under **Properties**, select category **Productivity**, and paste:
    - Website: `https://ex0skeleton.github.io/audio-downloader/`
-   - Support contact: `iscreaminpain000@gmail.com`
+   - Support contact: `hasan.abid469@gmail.com`
    - Privacy policy URL: `https://ex0skeleton.github.io/audio-downloader/privacy.html`
 6. Under **Store listings** → **English**, upload:
    - Logo: `store-assets/logo-300.png` (300×300)
