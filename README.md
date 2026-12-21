@@ -2,14 +2,15 @@
 
 Catch direct audio files from webpages, preview them inline, and download individually or as a ZIP — styled with a frosted slate and warm orange glass UI.
 
-## 1. Microsoft Edge Add-ons & Chrome/Edge Extension (Recommended)
+## 1. Browser Extension (Recommended — Works on Any Site, No CORS / 403)
 
 Works directly inside your browser session as pages load or play audio — including JavaScript-loaded audio, logged-in pages, and sites that block external fetches (`403` / CORS).
 
-- **Store submission kit:** [`CHROMEWEBSTORE.md`](./CHROMEWEBSTORE.md) (Edge Add-ons Partner Center listing copy, permissions justifications, data disclosures, and submission checklist)
-- **Ready-to-upload package:** [`audio-catcher-extension-v1.0.0.zip`](./audio-catcher-extension-v1.0.0.zip) (22 KB)
+- **Firefox Add-ons (AMO — Free, \$0):** [`audio-catcher-firefox-v1.0.0.zip`](./audio-catcher-firefox-v1.0.0.zip) — validated with `addons-linter` (`0` errors, `0` warnings). See [`FIREFOX_AMO.md`](./FIREFOX_AMO.md).
+- **Chromium (Chrome / Edge / Brave / Opera):** [`audio-catcher-extension-v1.0.0.zip`](./audio-catcher-extension-v1.0.0.zip) (22 KB). See [`CHROMEWEBSTORE.md`](./CHROMEWEBSTORE.md).
 - **Store graphics:** [`store-assets/`](./store-assets) (`logo-300.png`, `promo-small-440x280.png`, `promo-large-1400x560.png`, `screenshot-1-1280x800.png`)
 - **Privacy Policy (live):** https://ex0skeleton.github.io/audio-downloader/privacy.html
+- **Rebuild Firefox ZIP:** `python build-firefox.py`
 
 ### Install Unpacked (No Store Required)
 1. Download and unzip [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip) (or use the `extension/` folder).
