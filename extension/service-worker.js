@@ -5,7 +5,12 @@ const AUDIO_EXTENSIONS = [
 ];
 const AUDIO_EXT_SET = new Set(AUDIO_EXTENSIONS);
 const BADGE_COLOR = '#ff7e33';
-const MAX_TRACKS_PER_TAB = 250;
+const MAX_TRACKS_PER_TAB = 300;
+const REFERER_RULE_ID = 9001;
+
+const GENERIC_FILENAMES = new Set([
+  'audio', 'sound', 'track', 'song', 'file', 'download', 'stream', 'media', 'play', 'output', 'index',
+]);
 
 // Serializes concurrent read-modify-write operations on chrome.storage.session
 let storageQueue = Promise.resolve();
@@ -126,25 +131,59 @@ function sanitizeFilename(name, fallbackExt = 'mp3') {
   return clean;
 }
 
-function deriveTrackMeta(urlString, labelHint, extHint) {
-  let rawBasename = '';
+function stripExt(name) {
+  return String(name || '').replace(new RegExp(`\\.(${AUDIO_EXTENSIONS.join('|')})$`, 'i'), '').trim();
+}
+
+function isMeaningfulName(name) {
+  const base = stripExt(name).toLowerCase();
+  if (!base || base.length < 2) return false;
+  if (GENERIC_FILENAMES.has(base)) return false;
+  return true;
+}
+
+// Prioritize the REAL audio file name itself first, keeping page label as a secondary subtitle!
+function deriveTrackMeta(urlString, serverFilename, contextLabel, extHint) {
+  let urlBasename = '';
   try {
-    rawBasename = new URL(urlString).pathname.split('/').filter(Boolean).pop() || '';
+    urlBasename = new URL(urlString).pathname.split('/').filter(Boolean).pop() || '';
     try {
-      rawBasename = decodeURIComponent(rawBasename);
+      urlBasename = decodeURIComponent(urlBasename);
     } catch {
       // keep raw
     }
   } catch {
     // ignore
   }
+
   const ext = (extHint || getExtensionFromUrl(urlString) || '').toLowerCase();
-  const baseNoExt = rawBasename.replace(new RegExp(`\\.(${AUDIO_EXTENSIONS.join('|')})$`, 'i'), '');
-  const cleanLabel = (labelHint || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  const human = baseNoExt.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const title = cleanLabel || human || rawBasename || 'Audio Track';
-  const filename = sanitizeFilename(cleanLabel || rawBasename || 'audio-track', ext || 'mp3');
-  return { title, filename, format: ext || 'audio' };
+  const cleanServer = serverFilename ? sanitizeFilename(serverFilename, ext || 'mp3') : '';
+  const cleanUrlFile = urlBasename ? sanitizeFilename(urlBasename, ext || 'mp3') : '';
+  const cleanCtx = String(contextLabel || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+
+  let primaryFile = '';
+  if (cleanServer && isMeaningfulName(cleanServer)) {
+    primaryFile = cleanServer;
+  } else if (cleanUrlFile && isMeaningfulName(cleanUrlFile)) {
+    primaryFile = cleanUrlFile;
+  } else if (cleanCtx) {
+    primaryFile = sanitizeFilename(cleanCtx, ext || 'mp3');
+  } else {
+    primaryFile = cleanServer || cleanUrlFile || sanitizeFilename('audio-track', ext || 'mp3');
+  }
+
+  const title = primaryFile;
+  // Show context subtitle only when it adds useful info beyond the filename
+  const normFile = stripExt(primaryFile).toLowerCase().replace(/[_-]+/g, ' ').trim();
+  const normCtx = cleanCtx.toLowerCase().replace(/[_-]+/g, ' ').trim();
+  const subtitle = cleanCtx && normCtx && normCtx !== normFile ? cleanCtx : '';
+
+  return {
+    title,
+    subtitle,
+    filename: primaryFile,
+    format: ext || 'audio',
+  };
 }
 
 function normalizeTrackUrl(raw) {
@@ -192,7 +231,7 @@ async function upsertTracks(tabId, incoming) {
       const url = normalizeTrackUrl(raw?.url);
       if (!url) continue;
       const ext = (raw.format || getExtensionFromUrl(url) || '').toLowerCase();
-      const meta = deriveTrackMeta(url, raw.labelHint || raw.title || '', ext);
+      const meta = deriveTrackMeta(url, raw.serverFilename || '', raw.labelHint || '', ext);
 
       if (byUrl.has(url)) {
         const existing = byUrl.get(url);
@@ -207,16 +246,24 @@ async function upsertTracks(tabId, incoming) {
         if (existing.format === 'audio' && meta.format !== 'audio') {
           existing.format = meta.format;
           existing.filename = meta.filename;
+          existing.title = meta.title;
+          changed = true;
+        }
+        if (raw.serverFilename && isMeaningfulName(raw.serverFilename)) {
+          const updatedMeta = deriveTrackMeta(url, raw.serverFilename, existing.subtitle || raw.labelHint || '', existing.format);
+          if (existing.filename !== updatedMeta.filename) {
+            existing.filename = updatedMeta.filename;
+            existing.title = updatedMeta.title;
+            existing.subtitle = updatedMeta.subtitle;
+            changed = true;
+          }
+        }
+        if (!existing.subtitle && meta.subtitle) {
+          existing.subtitle = meta.subtitle;
           changed = true;
         }
         if (raw.source === 'network' && existing.source !== 'network') {
           existing.source = 'network';
-          changed = true;
-        }
-        if (raw.labelHint && (!existing.labelHint || existing.labelHint.length < 2)) {
-          existing.labelHint = raw.labelHint;
-          existing.title = meta.title;
-          existing.filename = meta.filename;
           changed = true;
         }
         continue;
@@ -228,12 +275,12 @@ async function upsertTracks(tabId, incoming) {
         id: `trk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         url,
         title: meta.title,
-        filename: raw.filename ? sanitizeFilename(raw.filename, meta.format) : meta.filename,
+        subtitle: meta.subtitle,
+        filename: meta.filename,
         format: meta.format,
         source: raw.source || 'network',
         mimeType: raw.mimeType || '',
         sizeBytes: raw.sizeBytes || null,
-        labelHint: raw.labelHint || '',
         addedAt: Date.now(),
       });
       changed = true;
@@ -256,7 +303,47 @@ async function clearTabTracks(tabId) {
   });
 }
 
-// Listen for real audio network requests as the browser plays/loads them
+// Configure a session-only declarativeNetRequest rule so inline popup audio previews
+// and ZIP fetches send the source page's Referer header (fixes hotlink-protected 403s!)
+async function setPreviewReferer(pageUrl) {
+  if (!chrome.declarativeNetRequest?.updateSessionRules) return false;
+  const parsed = normalizeTrackUrl(pageUrl);
+  try {
+    if (!parsed) {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [REFERER_RULE_ID],
+      });
+      return true;
+    }
+    const origin = new URL(parsed).origin;
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [REFERER_RULE_ID],
+      addRules: [
+        {
+          id: REFERER_RULE_ID,
+          priority: 1,
+          action: {
+            type: 'modifyHeaders',
+            requestHeaders: [
+              { header: 'Referer', operation: 'set', value: parsed },
+              { header: 'Origin', operation: 'set', value: origin },
+            ],
+          },
+          condition: {
+            initiatorDomains: [chrome.runtime.id],
+            resourceTypes: ['media', 'xmlhttprequest', 'other'],
+          },
+        },
+      ],
+    });
+    return true;
+  } catch (err) {
+    console.warn('Could not update Referer rule:', err);
+    return false;
+  }
+}
+
+// Observe real audio network responses (including extensionless audio/* streams)
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
@@ -269,8 +356,6 @@ chrome.webRequest.onHeadersReceived.addListener(
     const isAudio = isAudioContentType(ct) || Boolean(urlExt);
 
     if (!isAudio) return;
-
-    // Skip obvious non-audio responses even if URL had a weird suffix
     if (ct && /^(text\/html|application\/json|image\/|text\/css|application\/javascript)/i.test(ct.trim())) {
       return;
     }
@@ -286,12 +371,9 @@ chrome.webRequest.onHeadersReceived.addListener(
         format: urlExt || mimeExt || 'audio',
         mimeType: ct ? ct.split(';')[0].trim().toLowerCase() : '',
         sizeBytes,
-        filename: cdName || '',
-        labelHint: cdName ? cdName.replace(/\.[^.]+$/, '') : '',
+        serverFilename: cdName || '',
       },
-    ]).catch((err) => {
-      console.error('Failed to store audio track:', err);
-    });
+    ]).catch((err) => console.error('Failed to store audio track:', err));
   },
   { urls: ['<all_urls>'] },
   ['responseHeaders']
@@ -299,10 +381,10 @@ chrome.webRequest.onHeadersReceived.addListener(
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   await clearTabTracks(tabId);
+  await chrome.storage.session.remove(`last_url_${tabId}`);
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
-  // Clear when navigating to a genuinely new page URL (ignore hash changes)
   if (changeInfo.url) {
     const key = `last_url_${tabId}`;
     const prev = await chrome.storage.session.get(key);
@@ -314,19 +396,37 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
-      const tabId = Number(message?.tabId);
+      const tabId = Number.isInteger(Number(message?.tabId))
+        ? Number(message.tabId)
+        : sender?.tab?.id;
+
+      // Auto-reported from content-scanner.js on page load / DOM mutation / main-world hook
+      if (message?.type === 'reportTracks') {
+        if (Number.isInteger(tabId) && tabId >= 0 && Array.isArray(message.tracks)) {
+          await upsertTracks(tabId, message.tracks);
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (message?.type === 'getTracks') {
-        const tracks = Number.isInteger(tabId) ? await getStoredTracks(tabId) : [];
+        const tracks = Number.isInteger(tabId) && tabId >= 0 ? await getStoredTracks(tabId) : [];
         sendResponse({ ok: true, tracks });
         return;
       }
 
       if (message?.type === 'clearTracks') {
-        if (Number.isInteger(tabId)) await clearTabTracks(tabId);
+        if (Number.isInteger(tabId) && tabId >= 0) await clearTabTracks(tabId);
         sendResponse({ ok: true, tracks: [] });
+        return;
+      }
+
+      if (message?.type === 'setPreviewReferer') {
+        const ok = await setPreviewReferer(message.pageUrl || '');
+        sendResponse({ ok });
         return;
       }
 
@@ -335,13 +435,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse({ ok: false, error: 'Invalid tab.' });
           return;
         }
-        const results = await chrome.scripting.executeScript({
-          target: { tabId },
-          files: ['content-scanner.js'],
-        });
-        const found = results?.[0]?.result?.tracks || [];
-        const tracks = found.length > 0 ? await upsertTracks(tabId, found) : await getStoredTracks(tabId);
-        sendResponse({ ok: true, tracks, scannedCount: found.length });
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId, allFrames: true },
+            files: ['content-scanner.js'],
+          });
+        } catch {
+          // Some frames/restricted pages cannot be injected — still return stored network tracks
+        }
+        // Give async deep script scan a brief moment to report back
+        await new Promise((r) => setTimeout(r, 250));
+        const tracks = await getStoredTracks(tabId);
+        sendResponse({ ok: true, tracks });
         return;
       }
 

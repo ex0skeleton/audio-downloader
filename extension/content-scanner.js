@@ -15,8 +15,16 @@
     'gi'
   );
 
+  const JUNK_LABELS = new Set([
+    'play', 'pause', 'stop', 'mute', 'unmute', 'download', 'save', 'listen',
+    'audio', 'sound', 'sounds', 'music', 'track', 'song', 'mp3', 'wav', 'm4a',
+    'ogg', 'flac', 'aac', 'fx', 'sfx', 'click', 'open', 'close', 'share',
+    'copy', 'link', 'preview', 'more', 'menu', 'button', 'btn', 'icon', 'play audio',
+    'download audio', 'play sound', 'toggle', 'volume', 'replay',
+  ]);
+
   const pageUrl = location.href;
-  const seen = new Map();
+  const reportedUrls = new Set();
 
   function decodeLightweight(str) {
     return String(str || '')
@@ -41,151 +49,301 @@
     return Boolean(t && t.split(';')[0].trim().toLowerCase().startsWith('audio/'));
   }
 
-  function getLabel(el) {
+  function cleanLabel(text) {
+    const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned || cleaned.length < 2 || cleaned.length > 100) return '';
+    if (JUNK_LABELS.has(cleaned.toLowerCase())) return '';
+    // Skip pure duration timestamps like "01:23" or pure numbers
+    if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(cleaned) || /^\d+$/.test(cleaned)) return '';
+    return cleaned;
+  }
+
+  function getContextLabel(el) {
     if (!el || !el.getAttribute) return '';
-    const direct =
-      el.getAttribute('title') ||
-      el.getAttribute('aria-label') ||
-      el.getAttribute('data-title') ||
-      el.getAttribute('data-name') ||
-      el.getAttribute('download');
-    if (direct && direct.trim()) return direct.trim();
-    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    if (txt && txt.length <= 120) return txt;
-    const fig = el.closest?.('figure');
-    const cap = fig?.querySelector('figcaption')?.textContent?.replace(/\s+/g, ' ').trim();
-    if (cap && cap.length <= 120) return cap;
+    for (const attr of ['data-title', 'data-track-name', 'data-track', 'data-name', 'download', 'title', 'aria-label']) {
+      const val = cleanLabel(el.getAttribute(attr));
+      if (val && !AUDIO_EXT_REGEX.test(val)) return val;
+    }
+    const text = cleanLabel(el.textContent);
+    if (text) return text;
+    // Check parent card / figure / list item for a nearby heading or title
+    const card = el.closest?.('figure, article, li, tr, [class*="track"], [class*="sound"], [class*="audio"], [class*="item"], [class*="card"]');
+    if (card) {
+      const heading = card.querySelector('figcaption, h1, h2, h3, h4, h5, [class*="title"], [class*="name"]');
+      if (heading) {
+        const hText = cleanLabel(heading.textContent);
+        if (hText) return hText;
+      }
+    }
     return '';
   }
 
-  function addTrack(rawUrl, source, labelHint, typeHint) {
-    if (!rawUrl || typeof rawUrl !== 'string') return;
-    const cleaned = decodeLightweight(rawUrl.trim());
-    if (!cleaned || /^(data:|blob:|javascript:|mailto:)/i.test(cleaned)) return;
+  function collectFromRoot(root, seen, addTrack) {
+    if (!root || !root.querySelectorAll) return;
 
-    let parsed;
-    try {
-      parsed = new URL(cleaned, pageUrl);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
-      parsed.hash = '';
-    } catch {
-      return;
-    }
-
-    const ext = getExt(parsed.href);
-    const explicit = ['<audio>', '<source>', '<meta>', '<link>'].includes(source);
-    if (!ext && !isAudioType(typeHint) && !explicit) return;
-
-    if (
-      source === '<source>' &&
-      /\.(mp4|m4v|mov|avi|mkv|webm|ogv|jpg|jpeg|png|webp|gif|svg|css|js|html?|php)(\?|$)/i.test(parsed.pathname) &&
-      !isAudioType(typeHint)
-    ) {
-      return;
-    }
-
-    if (seen.has(parsed.href)) {
-      const existing = seen.get(parsed.href);
-      if (!existing.labelHint && labelHint) existing.labelHint = labelHint;
-      return;
-    }
-
-    seen.set(parsed.href, {
-      url: parsed.href,
-      source,
-      format: ext || 'audio',
-      mimeType: typeHint ? typeHint.split(';')[0].trim().toLowerCase() : '',
-      labelHint: labelHint || '',
+    // 1. <audio> elements (including currentSrc!)
+    root.querySelectorAll('audio').forEach((el) => {
+      const label = getContextLabel(el);
+      if (el.currentSrc) addTrack(el.currentSrc, '<audio>', label, el.getAttribute('type') || '');
+      for (const attr of ['src', 'data-src', 'data-audio', 'data-url', 'data-file', 'data-mp3', 'data-sound']) {
+        const v = el.getAttribute(attr);
+        if (v) addTrack(v, '<audio>', label, el.getAttribute('type') || '');
+      }
+      el.querySelectorAll('source').forEach((s) => {
+        const v = s.getAttribute('src') || s.getAttribute('data-src');
+        if (v) addTrack(v, '<source>', getContextLabel(s) || label, s.getAttribute('type') || '');
+      });
     });
-  }
 
-  // 1. Live <audio> elements (including JS-assigned currentSrc!)
-  document.querySelectorAll('audio').forEach((el) => {
-    const label = getLabel(el);
-    if (el.currentSrc) addTrack(el.currentSrc, '<audio>', label, el.getAttribute('type') || '');
-    for (const attr of ['src', 'data-src', 'data-audio', 'data-url', 'data-file', 'data-mp3']) {
-      const v = el.getAttribute(attr);
-      if (v) addTrack(v, '<audio>', label, el.getAttribute('type') || '');
-    }
-    el.querySelectorAll('source').forEach((s) => {
-      const v = s.getAttribute('src') || s.getAttribute('data-src');
-      if (v) addTrack(v, '<source>', getLabel(s) || label, s.getAttribute('type') || '');
+    // 2. <source> elements
+    root.querySelectorAll('source').forEach((el) => {
+      const v = el.getAttribute('src') || el.getAttribute('data-src');
+      const t = el.getAttribute('type') || '';
+      if (v && (isAudioType(t) || AUDIO_EXT_REGEX.test(v))) {
+        addTrack(v, '<source>', getContextLabel(el), t);
+      }
     });
-  });
 
-  // 2. Standalone <source> elements
-  document.querySelectorAll('source').forEach((el) => {
-    const v = el.getAttribute('src') || el.getAttribute('data-src');
-    const t = el.getAttribute('type') || '';
-    if (v && (isAudioType(t) || AUDIO_EXT_REGEX.test(v))) {
-      addTrack(v, '<source>', getLabel(el), t);
-    }
-  });
+    // 3. <a> links
+    root.querySelectorAll('a[href]').forEach((el) => {
+      const href = el.getAttribute('href');
+      if (href && AUDIO_EXT_REGEX.test(href)) {
+        addTrack(href, '<a>', getContextLabel(el), el.getAttribute('type') || '');
+      }
+    });
 
-  // 3. <a> links
-  document.querySelectorAll('a[href]').forEach((el) => {
-    const href = el.getAttribute('href');
-    if (href && AUDIO_EXT_REGEX.test(href)) {
-      addTrack(href, '<a>', getLabel(el), el.getAttribute('type') || '');
-    }
-  });
+    // 4. <link> & <meta>
+    root.querySelectorAll('link[href]').forEach((el) => {
+      const href = el.getAttribute('href');
+      const asAttr = (el.getAttribute('as') || '').toLowerCase();
+      const t = el.getAttribute('type') || '';
+      if (href && (asAttr === 'audio' || isAudioType(t) || AUDIO_EXT_REGEX.test(href))) {
+        addTrack(href, '<link>', cleanLabel(el.getAttribute('title')), t);
+      }
+    });
 
-  // 4. <link> preload/alternate audio & <meta> Open Graph audio
-  document.querySelectorAll('link[href]').forEach((el) => {
-    const href = el.getAttribute('href');
-    const asAttr = (el.getAttribute('as') || '').toLowerCase();
-    const t = el.getAttribute('type') || '';
-    if (href && (asAttr === 'audio' || isAudioType(t) || AUDIO_EXT_REGEX.test(href))) {
-      addTrack(href, '<link>', el.getAttribute('title') || '', t);
-    }
-  });
-
-  document
-    .querySelectorAll(
+    root.querySelectorAll(
       'meta[property="og:audio"], meta[property="og:audio:url"], meta[property="og:audio:secure_url"], meta[name="twitter:player:stream"]'
-    )
-    .forEach((el) => {
+    ).forEach((el) => {
       const c = el.getAttribute('content');
-      if (c) addTrack(c, '<meta>', document.title, '');
+      if (c) addTrack(c, '<meta>', '', '');
     });
 
-  // 5. data-* attributes across rendered DOM
-  document.querySelectorAll('*').forEach((el) => {
-    for (const attr of Array.from(el.attributes || [])) {
-      if (attr.name.startsWith('data-') && attr.value && AUDIO_EXT_REGEX.test(attr.value)) {
-        addTrack(attr.value, 'data-attr', getLabel(el), '');
+    // 5. All elements — scan attributes (data-*, onclick, value, ng-src, etc.) + Shadow DOM
+    root.querySelectorAll('*').forEach((el) => {
+      const attrs = el.attributes;
+      if (attrs) {
+        for (let i = 0; i < attrs.length; i++) {
+          const attr = attrs[i];
+          const val = attr.value;
+          if (!val || val.length > 4000) continue;
+          if (val.includes('.')) {
+            if (AUDIO_EXT_REGEX.test(val) && !/\s/.test(val.trim())) {
+              addTrack(val, attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
+            } else if (attr.name === 'onclick' || attr.name.startsWith('data-') || attr.name === 'style') {
+              const norm = decodeLightweight(val);
+              let m;
+              ABS_AUDIO_REGEX.lastIndex = 0;
+              while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
+                addTrack(m[0], attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
+              }
+              REL_AUDIO_REGEX.lastIndex = 0;
+              while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
+                addTrack(m[1], attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
+              }
+            }
+          }
+        }
       }
-    }
-  });
+      if (el.shadowRoot) {
+        collectFromRoot(el.shadowRoot, seen, addTrack);
+      }
+    });
 
-  // 6. Performance resource entries (catches JS-loaded audio requests!)
-  try {
-    for (const entry of performance.getEntriesByType('resource')) {
-      if (entry && entry.name && AUDIO_EXT_REGEX.test(entry.name)) {
-        addTrack(entry.name, 'perf', '', '');
+    // 6. Inline scripts & JSON data blocks (__NEXT_DATA__, application/ld+json, etc.)
+    root.querySelectorAll('script:not([src])').forEach((s) => {
+      const content = s.textContent;
+      if (!content || content.length > 2_000_000) return;
+      const norm = decodeLightweight(content);
+      let m;
+      ABS_AUDIO_REGEX.lastIndex = 0;
+      while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
+        addTrack(m[0], 'script', '', '');
       }
-    }
-  } catch {
-    // ignore
+      REL_AUDIO_REGEX.lastIndex = 0;
+      while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
+        addTrack(m[1], 'script', '', '');
+      }
+    });
   }
 
-  // 7. Inline scripts & page markup
-  const blobs = [];
-  document.querySelectorAll('script:not([src])').forEach((s) => {
-    if (s.textContent) blobs.push(s.textContent);
-  });
-  for (const blob of blobs) {
-    const norm = decodeLightweight(blob);
-    let m;
-    ABS_AUDIO_REGEX.lastIndex = 0;
-    while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
-      addTrack(m[0], 'script', '', '');
+  function scanDocument({ includeScripts = false } = {}) {
+    const seen = new Map();
+
+    function addTrack(rawUrl, source, labelHint, typeHint) {
+      if (!rawUrl || typeof rawUrl !== 'string') return;
+      const cleaned = decodeLightweight(rawUrl.trim().replace(/^['"]|['"]$/g, ''));
+      if (!cleaned || /^(data:|blob:|javascript:|mailto:)/i.test(cleaned)) return;
+
+      let parsed;
+      try {
+        parsed = new URL(cleaned, pageUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+        parsed.hash = '';
+      } catch {
+        return;
+      }
+
+      const ext = getExt(parsed.href);
+      const explicit = ['<audio>', '<source>', '<meta>', '<link>', 'js-audio', 'media-src'].includes(source);
+      if (!ext && !isAudioType(typeHint) && !explicit) return;
+
+      if (
+        source === '<source>' &&
+        /\.(mp4|m4v|mov|avi|mkv|webm|ogv|jpg|jpeg|png|webp|gif|svg|css|js|html?|php)(\?|$)/i.test(parsed.pathname) &&
+        !isAudioType(typeHint)
+      ) {
+        return;
+      }
+
+      if (seen.has(parsed.href)) {
+        const existing = seen.get(parsed.href);
+        if (!existing.labelHint && labelHint) existing.labelHint = labelHint;
+        return;
+      }
+
+      seen.set(parsed.href, {
+        url: parsed.href,
+        source,
+        format: ext || 'audio',
+        mimeType: typeHint ? typeHint.split(';')[0].trim().toLowerCase() : '',
+        labelHint: labelHint || '',
+      });
     }
-    REL_AUDIO_REGEX.lastIndex = 0;
-    while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
-      addTrack(m[1], 'script', '', '');
+
+    collectFromRoot(document, seen, addTrack);
+
+    // Performance resource entries (catches dynamically fetched audio loaded before popup opened)
+    try {
+      for (const entry of performance.getEntriesByType('resource')) {
+        if (entry && entry.name && AUDIO_EXT_REGEX.test(entry.name)) {
+          addTrack(entry.name, 'perf', '', '');
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    const syncTracks = Array.from(seen.values());
+    if (!includeScripts) return Promise.resolve(syncTracks);
+
+    // Optional deep scan: read cached same-origin JS bundles for hardcoded audio file lists
+    return (async () => {
+      const origin = location.origin;
+      const scripts = Array.from(document.querySelectorAll('script[src]'))
+        .map((s) => s.src)
+        .filter((u) => {
+          try {
+            return new URL(u).origin === origin;
+          } catch {
+            return false;
+          }
+        })
+        .slice(0, 10);
+
+      for (const scriptUrl of scripts) {
+        try {
+          const res = await fetch(scriptUrl, { cache: 'force-cache', credentials: 'same-origin' });
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (text.length > 2_000_000) continue;
+          const norm = decodeLightweight(text);
+          let m;
+          ABS_AUDIO_REGEX.lastIndex = 0;
+          while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
+            addTrack(m[0], 'script', '', '');
+          }
+          REL_AUDIO_REGEX.lastIndex = 0;
+          while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
+            addTrack(m[1], 'script', '', '');
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return Array.from(seen.values());
+    })();
+  }
+
+  function sendTracks(tracks) {
+    const fresh = tracks.filter((t) => {
+      const key = `${t.url}|${t.labelHint || ''}`;
+      if (reportedUrls.has(key)) return false;
+      reportedUrls.add(key);
+      return true;
+    });
+    if (fresh.length === 0) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'reportTracks', tracks: fresh }).catch(() => {});
+    } catch {
+      // extension context may have been reloaded
     }
   }
 
-  return { tracks: Array.from(seen.values()) };
+  // Prevent duplicate listeners if injected multiple times via executeScript
+  if (!window.__audioCatcherScannerReady) {
+    window.__audioCatcherScannerReady = true;
+
+    // Receive live passive detections from main-world-hook.js
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || !event.data || event.data.__audioCatcher !== true) return;
+      const { url, source } = event.data;
+      if (!url || typeof url !== 'string') return;
+      sendTracks([
+        {
+          url,
+          source: source || 'js-audio',
+          format: getExt(url) || 'audio',
+          mimeType: '',
+          labelHint: '',
+        },
+      ]);
+    });
+
+    // Auto-scan immediately on page load so users don't have to press Play first!
+    scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
+
+    // Watch dynamically inserted audio cards (debounced so we never slow down the page)
+    let mutateTimer = null;
+    const observer = new MutationObserver(() => {
+      clearTimeout(mutateTimer);
+      mutateTimer = setTimeout(() => {
+        scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
+      }, 800);
+    });
+    if (document.documentElement) {
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src', 'href', 'data-src', 'data-audio', 'data-url', 'data-mp3'],
+      });
+    }
+
+    // Respond to explicit Rescan requests from the popup (includes cached same-origin script scan)
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === 'deepScanFrame') {
+        (async () => {
+          const tracks = await scanDocument({ includeScripts: true });
+          sendTracks(tracks);
+          sendResponse({ ok: true, count: tracks.length });
+        })();
+        return true;
+      }
+      return false;
+    });
+  } else {
+    // Re-injected directly: trigger a deep scan and report fresh tracks immediately
+    scanDocument({ includeScripts: true }).then(sendTracks).catch(() => {});
+  }
 })();

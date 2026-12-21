@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Audio Catcher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Catch direct audio files loaded or embedded on any webpage, preview them inline, and download individually or as a ZIP.",
   "author": "ex0skeleton",
   "homepage_url": "https://ex0skeleton.github.io/audio-downloader/",
@@ -10,7 +10,8 @@
     "webRequest",
     "downloads",
     "storage",
-    "scripting"
+    "scripting",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -18,6 +19,21 @@
   "background": {
     "service_worker": "service-worker.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["main-world-hook.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-scanner.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
   "action": {
     "default_title": "Audio Catcher",
     "default_popup": "popup.html",

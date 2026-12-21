@@ -9,6 +9,8 @@
     activeFormat: 'all',
     searchQuery: '',
     playingId: null,
+    activeBlobUrl: null,
+    previewFallbackTried: false,
   };
 
   const countBadge = document.getElementById('countBadge');
@@ -303,8 +305,17 @@
       info.className = 'track-info';
       const title = document.createElement('div');
       title.className = 'track-title';
-      title.textContent = track.title;
-      title.title = `${track.filename}\n${track.url}`;
+      title.textContent = track.title || track.filename;
+      title.title = [track.filename, track.subtitle, track.url].filter(Boolean).join('\n');
+
+      info.append(title);
+      if (track.subtitle) {
+        const sub = document.createElement('div');
+        sub.className = 'track-subtitle';
+        sub.textContent = track.subtitle;
+        sub.title = track.subtitle;
+        info.append(sub);
+      }
 
       const meta = document.createElement('div');
       meta.className = 'track-meta';
@@ -322,7 +333,7 @@
         sizeEl.textContent = sz;
         meta.append(sizeEl);
       }
-      info.append(title, meta);
+      info.append(meta);
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
@@ -375,21 +386,53 @@
     trackList.append(frag);
   }
 
+  function revokeActiveBlob() {
+    if (state.activeBlobUrl) {
+      URL.revokeObjectURL(state.activeBlobUrl);
+      state.activeBlobUrl = null;
+    }
+  }
+
+  async function tryBlobPreviewFallback(track) {
+    if (!track || state.previewFallbackTried || state.playingId !== track.id) return false;
+    state.previewFallbackTried = true;
+    try {
+      const res = await fetch(track.url, { credentials: 'include' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (state.playingId !== track.id) return false;
+      revokeActiveBlob();
+      const blobUrl = URL.createObjectURL(blob);
+      state.activeBlobUrl = blobUrl;
+      audioEl.src = blobUrl;
+      await audioEl.play();
+      return true;
+    } catch {
+      showToast('Preview blocked — try Download button');
+      return false;
+    }
+  }
+
   function togglePlay(track) {
     if (state.playingId === track.id) {
-      if (audioEl.paused) audioEl.play().catch(() => showToast('Preview blocked'));
-      else audioEl.pause();
+      if (audioEl.paused) {
+        audioEl.play().catch(() => tryBlobPreviewFallback(track));
+      } else {
+        audioEl.pause();
+      }
       return;
     }
+    revokeActiveBlob();
     state.playingId = track.id;
-    playerTitle.textContent = track.title;
+    state.previewFallbackTried = false;
+    playerTitle.textContent = track.title || track.filename;
     playerCurrent.textContent = '0:00';
     playerDuration.textContent = '0:00';
     playerSeek.value = '0';
     updateSlider(playerSeek);
     playerBar.hidden = false;
     audioEl.src = track.url;
-    audioEl.play().catch(() => showToast('Preview unavailable — try Download'));
+    audioEl.play().catch(() => tryBlobPreviewFallback(track));
     render();
   }
 
@@ -402,7 +445,9 @@
   playerCloseBtn.addEventListener('click', () => {
     audioEl.pause();
     audioEl.removeAttribute('src');
+    revokeActiveBlob();
     state.playingId = null;
+    state.previewFallbackTried = false;
     playerBar.hidden = true;
     render();
   });
@@ -431,7 +476,13 @@
   });
 
   audioEl.addEventListener('error', () => {
-    if (state.playingId) showToast('Preview error — try Download instead');
+    if (!state.playingId) return;
+    const current = state.tracks.find((t) => t.id === state.playingId);
+    if (current && !state.previewFallbackTried) {
+      tryBlobPreviewFallback(current);
+    } else {
+      showToast('Preview blocked — try Download button');
+    }
   });
 
   playerSeek.addEventListener('input', () => {
@@ -511,7 +562,7 @@
         const track = selected[i];
         zipSelectedBtn.textContent = `Fetching ${i + 1}/${selected.length}...`;
         try {
-          const res = await fetch(track.url);
+          const res = await fetch(track.url, { credentials: 'include' });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = new Uint8Array(await res.arrayBuffer());
           let name = track.filename || `track-${i + 1}.${track.format || 'mp3'}`;
@@ -591,6 +642,11 @@
         tabHost.textContent = state.tabUrl ? new URL(state.tabUrl).hostname : 'Active tab';
       } catch {
         tabHost.textContent = 'Active tab';
+      }
+
+      // Set session Referer header so hotlink-protected previews & ZIP fetches work in the popup
+      if (/^https?:\/\//i.test(state.tabUrl)) {
+        await chrome.runtime.sendMessage({ type: 'setPreviewReferer', pageUrl: state.tabUrl });
       }
 
       const existing = await chrome.runtime.sendMessage({ type: 'getTracks', tabId: tab.id });
