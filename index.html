@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <!-- Atmospheric blurred sky backdrop matching AetherGlass system -->
@@ -30,7 +30,7 @@
           </svg>
         </div>
         <span class="brand-title">Audio Catcher</span>
-        <span class="section-id-badge">local</span>
+        <span id="modeBadge" class="section-id-badge">web</span>
       </div>
 
       <div class="nav-right">
@@ -46,7 +46,7 @@
   </header>
 
   <main class="app-main">
-    <!-- URL Scanner Card (Level 1 Outer Shell) -->
+    <!-- URL / HTML Scanner Card (Level 1 Outer Shell) -->
     <section class="l1-card scanner-card" aria-labelledby="scanner-heading">
       <div class="scanner-header">
         <div>
@@ -54,10 +54,17 @@
             <h1 id="scanner-heading" class="card-heading-lg">Catch audio from any webpage</h1>
             <span class="section-id-badge">#scanner</span>
           </div>
-          <p class="card-subtitle">Paste a website URL to scan direct audio files, preview them inline, and save individually or as a ZIP.</p>
+          <p class="card-subtitle">Paste a website URL (or raw page HTML) to catch direct audio files, preview them inline, and save individually or as a ZIP.</p>
+        </div>
+
+        <div class="sliding-track mode-switcher" data-sliding-group="input-mode" role="tablist" aria-label="Scanner input mode">
+          <div class="sliding-pill"></div>
+          <button type="button" role="tab" aria-selected="true" class="sliding-tab-btn is-selected" data-mode="url">Scan URL</button>
+          <button type="button" role="tab" aria-selected="false" class="sliding-tab-btn" data-mode="html">Paste HTML</button>
         </div>
       </div>
 
+      <!-- URL Scan Form -->
       <form id="scanForm" class="scan-form" novalidate>
         <div class="input-group">
           <label for="urlInput" class="section-label">Target Page URL</label>
@@ -90,6 +97,37 @@
           <p id="urlError" class="field-error" hidden>
             Enter a valid website URL (for example, https://example.com).
           </p>
+        </div>
+      </form>
+
+      <!-- Paste HTML Form -->
+      <form id="htmlForm" class="scan-form" hidden novalidate>
+        <div class="input-group">
+          <div class="html-top-row">
+            <label for="baseUrlInput" class="section-label">Base Page URL (optional — resolves relative paths)</label>
+            <input
+              id="baseUrlInput"
+              type="text"
+              inputmode="url"
+              spellcheck="false"
+              placeholder="https://your-site.com/page"
+              class="glass-input base-url-input"
+            />
+          </div>
+          <label for="htmlInput" class="section-label">Page HTML Source</label>
+          <textarea
+            id="htmlInput"
+            rows="5"
+            spellcheck="false"
+            placeholder="Paste HTML source here (tip: open your page, press Ctrl+U, copy all, and paste)..."
+            class="glass-input html-textarea mono"
+            aria-invalid="false"
+          ></textarea>
+          <div class="html-actions-row">
+            <p id="htmlError" class="field-error" hidden>Paste some HTML or audio URLs to scan.</p>
+            <span class="html-hint">Runs 100% locally in your browser — works even on private or CORS-blocked pages.</span>
+            <button id="extractHtmlBtn" type="submit" class="btn-active scan-btn">Extract Audio</button>
+          </div>
         </div>
       </form>
 
@@ -225,7 +263,7 @@
             </svg>
           </div>
           <h3 id="emptyTitle" class="empty-title">No audio scanned yet</h3>
-          <p id="emptyDesc" class="empty-desc">Paste a webpage URL above and press Scan Page to catch all direct audio files.</p>
+          <p id="emptyDesc" class="empty-desc">Paste a webpage URL above and press Scan Page — or switch to Paste HTML to extract audio offline.</p>
           <button id="clearFiltersBtn" type="button" class="btn-passive action-btn" hidden>Clear filters</button>
         </div>
       </div>
@@ -283,6 +321,6 @@
   </div>
 
   <audio id="audioEl" preload="metadata"></audio>
-  <script src="/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

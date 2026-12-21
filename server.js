@@ -55,7 +55,19 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, mode: 'local' });
+});
+
+app.get('/', (req, res) => {
+  res.sendFile('index.html', { root: __dirname });
+});
+app.get('/styles.css', (req, res) => {
+  res.sendFile('styles.css', { root: __dirname });
+});
+app.get('/app.js', (req, res) => {
+  res.sendFile('app.js', { root: __dirname });
+});
 
 function parseHttpUrl(raw, base) {
   if (!raw || typeof raw !== 'string') return null;

@@ -1,17 +1,22 @@
 # Audio Catcher
 
-A local web app that scans a webpage for direct audio files, lets you preview them inline, and downloads tracks individually or as a ZIP archive.
+A frosted-glass web app that scans a webpage for direct audio files, lets you preview them inline, and downloads tracks individually or as a ZIP archive.
 
-## Features
+**Live web app (GitHub Pages):** https://ex0skeleton.github.io/audio-downloader/
 
-- Scans a single page URL (or direct audio link) for `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.opus`, `.wma`, `.aiff`, and `.weba` files
-- Extracts audio URLs from `<audio>`, `<source>`, `<a>`, `<link>`, `<meta>`, `data-*` attributes, and inline `<script>` / HTML content
-- Checks file size and MIME type with parallel `HEAD` requests
-- Built-in audio preview player with range-seeking proxy (`/api/proxy`)
-- Individual downloads (`/api/download`) and batch ZIP bundling (`/api/download-zip`)
-- Frosted slate and warm orange glass UI with `Dusk`, `Sky`, and `Night` backdrop themes
+## Modes
 
-## Getting Started
+- **Browser / GitHub Pages (`web` mode):** Works directly from static hosting with no backend required.
+  - **Scan URL:** Attempts direct `fetch()` first, then falls back to public read-only CORS proxies.
+  - **Paste HTML:** Paste page source (`Ctrl+U`) to extract all direct audio links 100% locally in your browser — works even on private or CORS-blocked pages.
+  - Built-in client-side ZIP bundling (no external CDN dependencies).
+- **Local Server (`local` mode):** Run the included Express server for full server-side scanning, range-seeking audio preview proxy, and CORS-free downloads & ZIP archives.
+
+## Supported Audio Formats
+
+`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.opus`, `.wma`, `.aiff`, `.weba`
+
+## Run Locally
 
 ```bash
 npm install
