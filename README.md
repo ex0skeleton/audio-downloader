@@ -1,26 +1,34 @@
 # Audio Catcher
 
-A frosted-glass web app that scans a webpage for direct audio files, lets you preview them inline, and downloads tracks individually or as a ZIP archive.
+Catch direct audio files from webpages, preview them inline, and download individually or as a ZIP — styled with a frosted slate and warm orange glass UI.
 
-**Live web app (GitHub Pages):** https://ex0skeleton.github.io/audio-downloader/
+## 1. Chrome / Edge Extension (Recommended — Works on Any Site, No CORS / 403)
 
-## Modes
+The browser extension lives in [`extension/`](./extension) and catches audio directly inside your browser as pages load or play it — including JavaScript-loaded audio, logged-in pages, and sites that block external fetches (`403` / CORS).
 
-- **Browser / GitHub Pages (`web` mode):** Works directly from static hosting with no backend required.
-  - **Scan URL:** Attempts direct `fetch()` first, then falls back to public read-only CORS proxies.
-  - **Paste HTML:** Paste page source (`Ctrl+U`) to extract all direct audio links 100% locally in your browser — works even on private or CORS-blocked pages.
-  - Built-in client-side ZIP bundling (no external CDN dependencies).
-- **Local Server (`local` mode):** Run the included Express server for full server-side scanning, range-seeking audio preview proxy, and CORS-free downloads & ZIP archives.
+### Install Locally (Unpacked)
+1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the `extension` folder inside this repo.
+4. Pin **Audio Catcher**, open your website, play any audio (or click **Rescan**), and download tracks individually or as a ZIP.
 
-## Supported Audio Formats
+## 2. Web App (GitHub Pages)
 
-`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.opus`, `.wma`, `.aiff`, `.weba`
+**Live:** https://ex0skeleton.github.io/audio-downloader/
 
-## Run Locally
+- **Scan URL:** Uses direct `fetch()` with public CORS-proxy fallbacks.
+- **Paste HTML:** Paste page source (`Ctrl+U`) to extract direct audio URLs 100% locally in your browser.
+- Built-in client-side ZIP bundling (no external CDN dependencies).
+
+## 3. Local Server (`npm start`)
 
 ```bash
 npm install
 npm start
 ```
 
-Open `http://127.0.0.1:3000` in your browser.
+Open `http://127.0.0.1:3000` for server-side scanning, range-seeking audio preview proxy, and downloads.
+
+## Supported Formats
+
+`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.opus`, `.wma`, `.aiff`, `.weba`

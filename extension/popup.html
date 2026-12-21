@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audio Catcher</title>
+  <link rel="stylesheet" href="./popup.css" />
+</head>
+<body>
+  <div class="sky-backdrop" aria-hidden="true"></div>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="l1-card header-card">
+      <div class="brand-row">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-line">
+            <span class="brand-title">Audio Catcher</span>
+            <span id="countBadge" class="section-id-badge">0 found</span>
+          </div>
+          <span id="tabHost" class="tab-host mono">Scanning active tab...</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="rescanBtn" type="button" class="btn-passive icon-btn" title="Rescan page DOM & network" aria-label="Rescan page">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
+        </button>
+        <button id="clearBtn" type="button" class="btn-passive icon-btn" title="Clear captured tracks for this tab" aria-label="Clear tracks">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Controls Card -->
+    <section class="l1-card controls-card">
+      <div class="search-row">
+        <input id="searchInput" type="search" class="glass-input" placeholder="Filter tracks, format, source..." aria-label="Filter tracks" />
+      </div>
+      <div id="formatBar" class="format-bar" hidden>
+        <div id="formatTrack" class="sliding-track" role="group" aria-label="Filter by format">
+          <div class="sliding-pill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tracks List -->
+    <main class="l1-card list-card">
+      <div id="trackList" class="track-list" hidden></div>
+
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+          </svg>
+        </div>
+        <h2 id="emptyTitle" class="empty-title">No audio caught yet</h2>
+        <p id="emptyDesc" class="empty-desc">Play a sound on this page or click Rescan to catch embedded and network audio files.</p>
+      </div>
+    </main>
+
+    <!-- Inline Preview Player -->
+    <div id="playerBar" class="popup-surface player-bar" hidden>
+      <button id="playerToggleBtn" type="button" class="btn-active play-circle" aria-label="Play or pause">
+        <svg id="playIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+        <svg id="pauseIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" hidden aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+      </button>
+      <div class="player-meta">
+        <span id="playerTitle" class="player-title">Track</span>
+        <div class="scrub-row">
+          <span id="playerCurrent" class="mono time-lbl">0:00</span>
+          <input id="playerSeek" type="range" class="glass-slider" min="0" max="100" step="0.1" value="0" aria-label="Seek audio" />
+          <span id="playerDuration" class="mono time-lbl">0:00</span>
+        </div>
+      </div>
+      <button id="playerCloseBtn" type="button" class="btn-passive icon-btn-sm" aria-label="Close player">×</button>
+    </div>
+
+    <!-- Bottom Action Bar -->
+    <footer class="l1-card footer-bar">
+      <label class="select-all-label">
+        <input id="selectAllCheckbox" type="checkbox" class="glass-check" />
+        <span id="selectionSummary">0 selected</span>
+      </label>
+      <div class="footer-btns">
+        <button id="downloadSelectedBtn" type="button" class="btn-passive foot-btn" disabled>Download</button>
+        <button id="zipSelectedBtn" type="button" class="btn-active foot-btn" disabled>Save ZIP</button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="popup-surface toast" hidden role="status"></div>
+  <audio id="audioEl" preload="metadata"></audio>
+  <script src="./popup.js"></script>
+</body>
+</html>
