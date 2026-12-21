@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Privacy Policy — Audio Catcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .policy-card {
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      line-height: 1.65;
+    }
+    .policy-card h2 {
+      margin: 8px 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .policy-card p, .policy-card li {
+      margin: 0;
+      font-size: 13.5px;
+      color: #e2e8f0;
+    }
+    .policy-card ul {
+      margin: 6px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .policy-card a {
+      color: #99f6e4;
+      text-decoration: underline;
+    }
+    .policy-meta {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .policy-divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 0;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="sky-backdrop theme-dusk" aria-hidden="true"></div>
+  <div class="backdrop-veil" aria-hidden="true"></div>
+
+  <header class="top-nav-wrap">
+    <nav class="l1-card top-nav" aria-label="Privacy policy navigation">
+      <div class="brand-group">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+        </div>
+        <span class="brand-title">Audio Catcher</span>
+        <span class="section-id-badge">privacy</span>
+      </div>
+      <div class="nav-right">
+        <a href="./" class="btn-passive action-btn">Back to App</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <article class="l1-card policy-card">
+      <div>
+        <div class="title-row">
+          <h1 class="card-heading-lg">Privacy Policy for Audio Catcher</h1>
+          <span class="status-pill pill-emerald">Zero Data Collection</span>
+        </div>
+        <p class="policy-meta mono">Last updated: December 21, 2026</p>
+      </div>
+
+      <hr class="policy-divider" />
+
+      <section>
+        <h2>Summary</h2>
+        <p>
+          Audio Catcher is designed to run locally inside your browser. The extension does
+          <strong>not</strong> collect, store remotely, sell, or share any personal data, browsing history,
+          analytics, or telemetry.
+        </p>
+      </section>
+
+      <section>
+        <h2>What Data Is Processed Locally</h2>
+        <ul>
+          <li><strong>Audio URLs and metadata for the active tab:</strong> When you browse a webpage, the extension inspects network response headers (such as <code>Content-Type</code>, <code>Content-Length</code>, <code>Content-Range</code>, and <code>Content-Disposition</code>) and webpage elements solely to list direct audio files you may want to preview or download.</li>
+          <li><strong>Session storage only:</strong> Detected audio lists for each open tab are held temporarily in your browser's in-memory session storage (<code>chrome.storage.session</code>). This data never leaves your device and is automatically cleared when the tab navigates to a new page, closes, or when you click Clear.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>How Data Is Used</h2>
+        <p>
+          Locally detected audio links are used only for the extension's core purpose: displaying found audio files, letting you preview them in the popup player, copying their links when you click Copy, and saving files to your device when you click Download or Save ZIP.
+        </p>
+      </section>
+
+      <section>
+        <h2>Third-Party Services &amp; Data Sharing</h2>
+        <p>
+          The Audio Catcher browser extension does <strong>not</strong> use cookies, analytics, advertising SDKs, external tracking services, or remote servers operated by the developer. No data is transmitted to the developer or shared with third parties. When you choose to preview or download an audio file (or bundle selected files into a ZIP), your browser connects directly to the original file host.
+        </p>
+      </section>
+
+      <section>
+        <h2>Permissions Used</h2>
+        <ul>
+          <li><code>tabs</code> — Displays the current tab's hostname, tracks tab navigation so stale lists clear automatically, and targets page scans.</li>
+          <li><code>webRequest</code> — Detects direct audio responses loaded by a tab and reads their file size and filename headers.</li>
+          <li><code>scripting</code> — Runs the on-demand page scanner when you open the popup or press Rescan to find embedded audio links.</li>
+          <li><code>downloads</code> — Saves audio files and generated ZIP archives to your downloads folder when you initiate a download.</li>
+          <li><code>storage</code> — Temporarily stores detected audio entries per tab in local session storage.</li>
+          <li><code>&lt;all_urls&gt;</code> — Allows detecting audio files on any website you choose to visit.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Data Retention &amp; Deletion</h2>
+        <p>
+          Audio Catcher keeps no persistent history. Clicking the trash icon (<strong>Clear</strong>) inside the popup immediately deletes all captured items for the active tab, and closing the tab or browser clears session storage automatically. Uninstalling the extension removes all extension data completely.
+        </p>
+      </section>
+
+      <section>
+        <h2>Changes to This Policy</h2>
+        <p>
+          If Audio Catcher's privacy practices ever change, this policy will be updated with a new revision date at this same URL.
+        </p>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>
+          For privacy questions or support, email
+          <a href="mailto:iscreaminpain000@gmail.com">iscreaminpain000@gmail.com</a>
+          or open an issue at
+          <a href="https://github.com/ex0skeleton/audio-downloader/issues" target="_blank" rel="noopener noreferrer">github.com/ex0skeleton/audio-downloader/issues</a>.
+        </p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

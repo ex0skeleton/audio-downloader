@@ -2,25 +2,26 @@
 
 Catch direct audio files from webpages, preview them inline, and download individually or as a ZIP — styled with a frosted slate and warm orange glass UI.
 
-## 1. Chrome / Edge Extension (Recommended — Works on Any Site, No CORS / 403)
+## 1. Microsoft Edge Add-ons & Chrome/Edge Extension (Recommended)
 
-**Direct Download:** [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip) (22 KB)
+Works directly inside your browser session as pages load or play audio — including JavaScript-loaded audio, logged-in pages, and sites that block external fetches (`403` / CORS).
 
-Catches audio directly inside your browser as pages load or play it — including JavaScript-loaded audio, logged-in pages, and sites that block external fetches (`403` / CORS).
+- **Store submission kit:** [`CHROMEWEBSTORE.md`](./CHROMEWEBSTORE.md) (Edge Add-ons Partner Center listing copy, permissions justifications, data disclosures, and submission checklist)
+- **Ready-to-upload package:** [`audio-catcher-extension-v1.0.0.zip`](./audio-catcher-extension-v1.0.0.zip) (22 KB)
+- **Store graphics:** [`store-assets/`](./store-assets) (`logo-300.png`, `promo-small-440x280.png`, `promo-large-1400x560.png`, `screenshot-1-1280x800.png`)
+- **Privacy Policy (live):** https://ex0skeleton.github.io/audio-downloader/privacy.html
 
-### Install (Free — No Store Account Needed)
-1. Download and unzip [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip) (or use the `extension/` folder from this repo).
-2. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and select the unzipped folder containing `manifest.json`.
-5. Pin **Audio Catcher**, open your website, play any audio (or click **Rescan**), and download tracks individually or as a ZIP.
+### Install Unpacked (No Store Required)
+1. Download and unzip [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip) (or use the `extension/` folder).
+2. Open `edge://extensions` or `chrome://extensions`.
+3. Enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`.
 
 ## 2. Web App (GitHub Pages)
 
 **Live:** https://ex0skeleton.github.io/audio-downloader/
 
-- **Scan URL:** Uses direct `fetch()` with public CORS-proxy fallbacks.
-- **Paste HTML:** Paste page source (`Ctrl+U`) to extract direct audio URLs 100% locally in your browser.
+- **Scan URL:** Direct `fetch()` with public CORS-proxy fallbacks.
+- **Paste HTML:** Paste page source (`Ctrl+U`) to extract audio URLs 100% locally in your browser.
 - Built-in client-side ZIP bundling (no external CDN dependencies).
 
 ## 3. Local Server (`npm start`)
