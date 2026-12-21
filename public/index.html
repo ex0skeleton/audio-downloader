@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Audio Catcher — Direct Audio Scanner &amp; Downloader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Atmospheric blurred sky backdrop matching AetherGlass system -->
+  <div id="backdrop" class="sky-backdrop theme-dusk" aria-hidden="true"></div>
+  <div class="backdrop-veil" aria-hidden="true"></div>
+
+  <!-- Corner toast stack -->
+  <div id="toast-corner" class="toast-corner" aria-live="polite" aria-relevant="additions"></div>
+
+  <!-- Sticky Top Bar -->
+  <header id="top-nav" class="top-nav-wrap">
+    <nav class="l1-card top-nav" aria-label="Primary header">
+      <div class="brand-group">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+        </div>
+        <span class="brand-title">Audio Catcher</span>
+        <span class="section-id-badge">local</span>
+      </div>
+
+      <div class="nav-right">
+        <div class="sliding-track theme-switcher" data-sliding-group="theme" role="group" aria-label="Backdrop theme">
+          <div class="sliding-pill"></div>
+          <button type="button" class="sliding-tab-btn is-selected" data-theme="dusk">Dusk</button>
+          <button type="button" class="sliding-tab-btn" data-theme="sky">Sky</button>
+          <button type="button" class="sliding-tab-btn" data-theme="night">Night</button>
+        </div>
+        <span id="statusPill" class="status-pill pill-teal">Ready</span>
+      </div>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <!-- URL Scanner Card (Level 1 Outer Shell) -->
+    <section class="l1-card scanner-card" aria-labelledby="scanner-heading">
+      <div class="scanner-header">
+        <div>
+          <div class="title-row">
+            <h1 id="scanner-heading" class="card-heading-lg">Catch audio from any webpage</h1>
+            <span class="section-id-badge">#scanner</span>
+          </div>
+          <p class="card-subtitle">Paste a website URL to scan direct audio files, preview them inline, and save individually or as a ZIP.</p>
+        </div>
+      </div>
+
+      <form id="scanForm" class="scan-form" novalidate>
+        <div class="input-group">
+          <label for="urlInput" class="section-label">Target Page URL</label>
+          <div class="scan-row">
+            <div class="url-field-wrap">
+              <svg class="url-field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M2 12h20" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <input
+                id="urlInput"
+                name="url"
+                type="text"
+                inputmode="url"
+                autocomplete="url"
+                spellcheck="false"
+                required
+                placeholder="https://example.com/audio-page"
+                class="glass-input url-input"
+                aria-invalid="false"
+                data-error="urlError"
+              />
+            </div>
+            <button id="scanBtn" type="submit" class="btn-active scan-btn">
+              <span class="btn-label">Scan Page</span>
+              <span class="btn-spinner" hidden aria-hidden="true"></span>
+            </button>
+          </div>
+          <p id="urlError" class="field-error" hidden>
+            Enter a valid website URL (for example, https://example.com).
+          </p>
+        </div>
+      </form>
+
+      <div class="l2-tray formats-tray">
+        <span class="section-label">Detects</span>
+        <div class="format-chips">
+          <span class="format-chip">.mp3</span>
+          <span class="format-chip">.wav</span>
+          <span class="format-chip">.m4a</span>
+          <span class="format-chip">.ogg</span>
+          <span class="format-chip">.flac</span>
+          <span class="format-chip">.aac</span>
+          <span class="format-chip">.opus</span>
+          <span class="format-chip">.weba</span>
+        </div>
+        <span id="scannedPageMeta" class="scanned-meta">Single-page scan · HTML, tags, links &amp; inline scripts</span>
+      </div>
+    </section>
+
+    <!-- KPI Summary Row (shown after scan) -->
+    <section id="kpiSection" class="l1-card kpi-card" hidden aria-label="Scan summary">
+      <div class="section-top-bar">
+        <div class="title-row">
+          <h2 class="card-heading">Scan Telemetry</h2>
+          <span class="section-id-badge">#summary</span>
+        </div>
+        <a id="scannedPageLink" class="scanned-link mono" href="#" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="l2-tray kpi-tile">
+          <div class="kpi-head">
+            <span class="section-label">Tracks Found</span>
+            <span id="kpiVerifiedPct" class="mono kpi-pct">0%</span>
+          </div>
+          <p class="kpi-value tabular-nums"><span id="kpiTotalCount">0</span> <span class="kpi-unit">files</span></p>
+          <div class="kpi-bar-track">
+            <div id="kpiFoundBar" class="kpi-bar-fill fill-orange" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="l2-tray kpi-tile">
+          <div class="kpi-head">
+            <span class="section-label">Known Total Size</span>
+            <span id="kpiSizeMeta" class="mono kpi-pct">0 sized</span>
+          </div>
+          <p class="kpi-value tabular-nums"><span id="kpiTotalSize">—</span></p>
+          <div class="kpi-bar-track">
+            <div id="kpiSizeBar" class="kpi-bar-fill fill-teal" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="l2-tray kpi-tile">
+          <div class="kpi-head">
+            <span class="section-label">Selected for ZIP</span>
+            <span id="kpiSelectedPct" class="mono kpi-pct">0%</span>
+          </div>
+          <p class="kpi-value tabular-nums"><span id="kpiSelectedCount">0</span> <span id="kpiSelectedSize" class="kpi-unit">tracks</span></p>
+          <div class="kpi-bar-track">
+            <div id="kpiSelectedBar" class="kpi-bar-fill fill-emerald" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Track Library & Actions -->
+    <section class="l1-card library-card" aria-labelledby="library-heading">
+      <div class="library-header">
+        <div class="title-row">
+          <h2 id="library-heading" class="card-heading">Detected Audio</h2>
+          <span id="filteredBadge" class="section-id-badge">0 shown</span>
+        </div>
+
+        <div class="library-actions">
+          <input
+            id="searchInput"
+            type="search"
+            class="glass-input search-input"
+            placeholder="Filter title, format, source..."
+            aria-label="Filter detected audio tracks"
+          />
+          <button id="sortBtn" type="button" class="btn-passive action-btn" title="Cycle sort order">
+            Sort: Order ⇅
+          </button>
+          <button id="selectVisibleBtn" type="button" class="btn-passive action-btn" disabled>
+            Select All
+          </button>
+          <button id="downloadZipBtn" type="button" class="btn-active action-btn zip-btn" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="zipBtnLabel">Download ZIP</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Format Sliding Pill Switcher -->
+      <div id="filterBar" class="spring-viewport" hidden>
+        <div id="formatTrack" class="sliding-track" data-sliding-group="format" role="group" aria-label="Filter by audio format">
+          <div class="sliding-pill"></div>
+        </div>
+      </div>
+
+      <!-- Tracks Table Container -->
+      <div class="l2-tray table-tray">
+        <div id="tableScroll" class="table-scroll" hidden>
+          <table class="tracks-table">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input id="masterCheckbox" type="checkbox" class="glass-check" aria-label="Select all visible tracks" />
+                </th>
+                <th class="col-play"><span class="sr-only">Preview</span></th>
+                <th class="col-track">Track</th>
+                <th class="col-format">Format</th>
+                <th class="col-source">Source</th>
+                <th class="col-size">Size</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tracksTbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Empty / Initial / No-Results State -->
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+          </div>
+          <h3 id="emptyTitle" class="empty-title">No audio scanned yet</h3>
+          <p id="emptyDesc" class="empty-desc">Paste a webpage URL above and press Scan Page to catch all direct audio files.</p>
+          <button id="clearFiltersBtn" type="button" class="btn-passive action-btn" hidden>Clear filters</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom-Center Floating Audio Preview Player (.popup-surface) -->
+  <div id="playerBar" class="player-wrap" hidden>
+    <div class="popup-surface anim-bottom-center player-bar" role="region" aria-label="Audio preview player">
+      <button id="playerToggleBtn" type="button" class="btn-active player-play-btn" aria-label="Play or pause">
+        <svg id="playerPlayIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+        <svg id="playerPauseIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" hidden aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+      </button>
+
+      <div class="player-meta">
+        <div class="player-title-row">
+          <span id="playerTitle" class="player-title">Track Title</span>
+          <span id="playerFormat" class="status-pill pill-orange pill-xs">MP3</span>
+        </div>
+        <div class="player-scrub-row">
+          <span id="playerCurrent" class="mono player-time">0:00</span>
+          <input id="playerSeek" type="range" class="glass-slider" min="0" max="100" step="0.1" value="0" aria-label="Seek audio position" />
+          <span id="playerDuration" class="mono player-time">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-controls">
+        <div class="volume-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <input id="playerVolume" type="range" class="glass-slider volume-slider" min="0" max="1" step="0.05" value="0.85" aria-label="Volume" />
+        </div>
+        <a id="playerDownloadLink" class="btn-passive icon-btn" href="#" title="Download current track" aria-label="Download current track">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </a>
+        <button id="playerCloseBtn" type="button" class="btn-passive icon-btn" title="Close player" aria-label="Close player">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audioEl" preload="metadata"></audio>
+  <script src="/app.js"></script>
+</body>
+</html>
