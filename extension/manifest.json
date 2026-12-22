@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Audio Catcher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Catch direct audio files loaded or embedded on any webpage, preview them inline, and download individually or as a ZIP.",
   "author": "ex0skeleton",
   "homepage_url": "https://ex0skeleton.github.io/audio-downloader/",
@@ -10,8 +10,7 @@
     "webRequest",
     "downloads",
     "storage",
-    "scripting",
-    "declarativeNetRequestWithHostAccess"
+    "scripting"
   ],
   "host_permissions": [
     "<all_urls>"

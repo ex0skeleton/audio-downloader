@@ -250,6 +250,18 @@ html, body {
   flex-shrink: 0;
 }
 
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.name-mode-btn {
+  padding: 6px 9px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
 .glass-input {
   width: 100%;
   background: rgba(var(--l2-rgb), var(--l2-alpha));

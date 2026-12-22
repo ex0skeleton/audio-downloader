@@ -15,6 +15,10 @@
     'gi'
   );
 
+  // Matches common human-readable title keys inside inline JSON / Next.js RSC payloads
+  const JSON_TITLE_KEY_RE =
+    /"(?:songName|sfxName|trackName|displayName|display_name|audioTitle|audioName|title|name|label)"\s*:\s*"([^"\\]{2,120})"/gi;
+
   const JUNK_LABELS = new Set([
     'play', 'pause', 'stop', 'mute', 'unmute', 'download', 'save', 'listen',
     'audio', 'sound', 'sounds', 'music', 'track', 'song', 'mp3', 'wav', 'm4a',
@@ -26,13 +30,24 @@
   const pageUrl = location.href;
   const reportedUrls = new Set();
 
-  function decodeLightweight(str) {
-    return String(str || '')
-      .replace(/\\u0026/gi, '&')
-      .replace(/\\u003d/gi, '=')
-      .replace(/\\u002f/gi, '/')
-      .replace(/\\\//g, '/')
-      .replace(/&amp;/gi, '&');
+  // Multi-pass unescape handles Next.js App Router double-escaped RSC payloads
+  // e.g. self.__next_f.push([1, "{\"url\":\"https:\\/\\/cdn...aac\"}"])
+  function decodeDeep(str) {
+    let out = String(str || '');
+    for (let pass = 0; pass < 2; pass++) {
+      const next = out
+        .replace(/\\u0026/gi, '&')
+        .replace(/\\u003d/gi, '=')
+        .replace(/\\u002f/gi, '/')
+        .replace(/\\u0022/gi, '"')
+        .replace(/\\\//g, '/')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\')
+        .replace(/&amp;/gi, '&');
+      if (next === out) break;
+      out = next;
+    }
+    return out;
   }
 
   function getExt(urlString) {
@@ -53,9 +68,38 @@
     const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
     if (!cleaned || cleaned.length < 2 || cleaned.length > 100) return '';
     if (JUNK_LABELS.has(cleaned.toLowerCase())) return '';
-    // Skip pure duration timestamps like "01:23" or pure numbers
     if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(cleaned) || /^\d+$/.test(cleaned)) return '';
+    // Ignore URLs or bare filenames when looking for human labels
+    if (/^https?:\/\//i.test(cleaned)) return '';
     return cleaned;
+  }
+
+  function extractJsonTitleNearUrl(text, matchIndex) {
+    // Look within the closest surrounding object slice (up to ~700 chars before/after)
+    const start = Math.max(0, matchIndex - 700);
+    const end = Math.min(text.length, matchIndex + 700);
+    // Narrow to the innermost {...} around the URL if braces exist
+    const slice = text.slice(start, end);
+    const relIdx = matchIndex - start;
+
+    let bestTitle = '';
+    let bestDist = Infinity;
+    JSON_TITLE_KEY_RE.lastIndex = 0;
+    let m;
+    while ((m = JSON_TITLE_KEY_RE.exec(slice)) !== null) {
+      const candidate = cleanLabel(m[1]);
+      if (!candidate || AUDIO_EXT_REGEX.test(candidate)) continue;
+      // Ignore obvious technical keys/URLs/slugs
+      if (/^[a-z0-9_-]{32,}$/i.test(candidate) || candidate.includes('/')) continue;
+      const dist = Math.abs(m.index - relIdx);
+      // Prefer titles declared right before the URL inside the same JSON object
+      const weightedDist = m.index < relIdx ? dist * 0.75 : dist;
+      if (weightedDist < bestDist) {
+        bestDist = weightedDist;
+        bestTitle = candidate;
+      }
+    }
+    return bestTitle;
   }
 
   function getContextLabel(el) {
@@ -66,10 +110,11 @@
     }
     const text = cleanLabel(el.textContent);
     if (text) return text;
-    // Check parent card / figure / list item for a nearby heading or title
-    const card = el.closest?.('figure, article, li, tr, [class*="track"], [class*="sound"], [class*="audio"], [class*="item"], [class*="card"]');
+    const card = el.closest?.('tr, [role="row"], figure, article, li, [class*="track"], [class*="sound"], [class*="audio"], [class*="item"], [class*="card"]');
     if (card) {
-      const heading = card.querySelector('figcaption, h1, h2, h3, h4, h5, [class*="title"], [class*="name"]');
+      const heading = card.querySelector(
+        '[data-testid="audio-name"], [data-testid="track-title"], figcaption, h1, h2, h3, h4, h5, [class*="title"], [class*="name"]'
+      );
       if (heading) {
         const hText = cleanLabel(heading.textContent);
         if (hText) return hText;
@@ -78,10 +123,25 @@
     return '';
   }
 
+  function scanTextBlob(rawText, source, addTrack) {
+    if (!rawText || rawText.length > 3_000_000) return;
+    const norm = decodeDeep(rawText);
+    let m;
+    ABS_AUDIO_REGEX.lastIndex = 0;
+    while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
+      const titleHint = extractJsonTitleNearUrl(norm, m.index);
+      addTrack(m[0], source, titleHint, '');
+    }
+    REL_AUDIO_REGEX.lastIndex = 0;
+    while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
+      const titleHint = extractJsonTitleNearUrl(norm, m.index);
+      addTrack(m[1], source, titleHint, '');
+    }
+  }
+
   function collectFromRoot(root, seen, addTrack) {
     if (!root || !root.querySelectorAll) return;
 
-    // 1. <audio> elements (including currentSrc!)
     root.querySelectorAll('audio').forEach((el) => {
       const label = getContextLabel(el);
       if (el.currentSrc) addTrack(el.currentSrc, '<audio>', label, el.getAttribute('type') || '');
@@ -95,7 +155,6 @@
       });
     });
 
-    // 2. <source> elements
     root.querySelectorAll('source').forEach((el) => {
       const v = el.getAttribute('src') || el.getAttribute('data-src');
       const t = el.getAttribute('type') || '';
@@ -104,7 +163,6 @@
       }
     });
 
-    // 3. <a> links
     root.querySelectorAll('a[href]').forEach((el) => {
       const href = el.getAttribute('href');
       if (href && AUDIO_EXT_REGEX.test(href)) {
@@ -112,7 +170,6 @@
       }
     });
 
-    // 4. <link> & <meta>
     root.querySelectorAll('link[href]').forEach((el) => {
       const href = el.getAttribute('href');
       const asAttr = (el.getAttribute('as') || '').toLowerCase();
@@ -129,7 +186,6 @@
       if (c) addTrack(c, '<meta>', '', '');
     });
 
-    // 5. All elements — scan attributes (data-*, onclick, value, ng-src, etc.) + Shadow DOM
     root.querySelectorAll('*').forEach((el) => {
       const attrs = el.attributes;
       if (attrs) {
@@ -141,16 +197,9 @@
             if (AUDIO_EXT_REGEX.test(val) && !/\s/.test(val.trim())) {
               addTrack(val, attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
             } else if (attr.name === 'onclick' || attr.name.startsWith('data-') || attr.name === 'style') {
-              const norm = decodeLightweight(val);
-              let m;
-              ABS_AUDIO_REGEX.lastIndex = 0;
-              while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
-                addTrack(m[0], attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
-              }
-              REL_AUDIO_REGEX.lastIndex = 0;
-              while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
-                addTrack(m[1], attr.name.startsWith('data-') ? 'data-attr' : 'attr', getContextLabel(el), '');
-              }
+              scanTextBlob(val, attr.name.startsWith('data-') ? 'data-attr' : 'attr', (u, s, h, t) =>
+                addTrack(u, s, h || getContextLabel(el), t)
+              );
             }
           }
         }
@@ -160,20 +209,9 @@
       }
     });
 
-    // 6. Inline scripts & JSON data blocks (__NEXT_DATA__, application/ld+json, etc.)
+    // Inline scripts & Next.js App Router RSC payloads (`self.__next_f.push(...)`)
     root.querySelectorAll('script:not([src])').forEach((s) => {
-      const content = s.textContent;
-      if (!content || content.length > 2_000_000) return;
-      const norm = decodeLightweight(content);
-      let m;
-      ABS_AUDIO_REGEX.lastIndex = 0;
-      while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
-        addTrack(m[0], 'script', '', '');
-      }
-      REL_AUDIO_REGEX.lastIndex = 0;
-      while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
-        addTrack(m[1], 'script', '', '');
-      }
+      scanTextBlob(s.textContent, 'script', addTrack);
     });
   }
 
@@ -182,7 +220,7 @@
 
     function addTrack(rawUrl, source, labelHint, typeHint) {
       if (!rawUrl || typeof rawUrl !== 'string') return;
-      const cleaned = decodeLightweight(rawUrl.trim().replace(/^['"]|['"]$/g, ''));
+      const cleaned = decodeDeep(rawUrl.trim().replace(/^['"]|['"]$/g, ''));
       if (!cleaned || /^(data:|blob:|javascript:|mailto:)/i.test(cleaned)) return;
 
       let parsed;
@@ -223,7 +261,6 @@
 
     collectFromRoot(document, seen, addTrack);
 
-    // Performance resource entries (catches dynamically fetched audio loaded before popup opened)
     try {
       for (const entry of performance.getEntriesByType('resource')) {
         if (entry && entry.name && AUDIO_EXT_REGEX.test(entry.name)) {
@@ -237,7 +274,6 @@
     const syncTracks = Array.from(seen.values());
     if (!includeScripts) return Promise.resolve(syncTracks);
 
-    // Optional deep scan: read cached same-origin JS bundles for hardcoded audio file lists
     return (async () => {
       const origin = location.origin;
       const scripts = Array.from(document.querySelectorAll('script[src]'))
@@ -249,24 +285,14 @@
             return false;
           }
         })
-        .slice(0, 10);
+        .slice(0, 12);
 
       for (const scriptUrl of scripts) {
         try {
           const res = await fetch(scriptUrl, { cache: 'force-cache', credentials: 'same-origin' });
           if (!res.ok) continue;
           const text = await res.text();
-          if (text.length > 2_000_000) continue;
-          const norm = decodeLightweight(text);
-          let m;
-          ABS_AUDIO_REGEX.lastIndex = 0;
-          while ((m = ABS_AUDIO_REGEX.exec(norm)) !== null) {
-            addTrack(m[0], 'script', '', '');
-          }
-          REL_AUDIO_REGEX.lastIndex = 0;
-          while ((m = REL_AUDIO_REGEX.exec(norm)) !== null) {
-            addTrack(m[1], 'script', '', '');
-          }
+          scanTextBlob(text, 'script', addTrack);
         } catch {
           // ignore
         }
@@ -290,14 +316,12 @@
     }
   }
 
-  // Prevent duplicate listeners if injected multiple times via executeScript
   if (!window.__audioCatcherScannerReady) {
     window.__audioCatcherScannerReady = true;
 
-    // Receive live passive detections from main-world-hook.js
     window.addEventListener('message', (event) => {
       if (event.source !== window || !event.data || event.data.__audioCatcher !== true) return;
-      const { url, source } = event.data;
+      const { url, source, labelHint } = event.data;
       if (!url || typeof url !== 'string') return;
       sendTracks([
         {
@@ -305,21 +329,20 @@
           source: source || 'js-audio',
           format: getExt(url) || 'audio',
           mimeType: '',
-          labelHint: '',
+          labelHint: typeof labelHint === 'string' ? labelHint : '',
         },
       ]);
     });
 
-    // Auto-scan immediately on page load so users don't have to press Play first!
+    // Auto-scan immediately on page load so users don't have to press Play first
     scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
 
-    // Watch dynamically inserted audio cards (debounced so we never slow down the page)
     let mutateTimer = null;
     const observer = new MutationObserver(() => {
       clearTimeout(mutateTimer);
       mutateTimer = setTimeout(() => {
         scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
-      }, 800);
+      }, 900);
     });
     if (document.documentElement) {
       observer.observe(document.documentElement, {
@@ -330,7 +353,6 @@
       });
     }
 
-    // Respond to explicit Rescan requests from the popup (includes cached same-origin script scan)
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type === 'deepScanFrame') {
         (async () => {
@@ -343,7 +365,6 @@
       return false;
     });
   } else {
-    // Re-injected directly: trigger a deep scan and report fresh tracks immediately
     scanDocument({ includeScripts: true }).then(sendTracks).catch(() => {});
   }
 })();

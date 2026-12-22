@@ -8,6 +8,7 @@
     selectedIds: new Set(),
     activeFormat: 'all',
     searchQuery: '',
+    nameMode: 'title', // 'title' | 'file'
     playingId: null,
     activeBlobUrl: null,
     previewFallbackTried: false,
@@ -18,6 +19,7 @@
   const rescanBtn = document.getElementById('rescanBtn');
   const clearBtn = document.getElementById('clearBtn');
   const searchInput = document.getElementById('searchInput');
+  const nameModeBtn = document.getElementById('nameModeBtn');
   const formatBar = document.getElementById('formatBar');
   const formatTrack = document.getElementById('formatTrack');
   const trackList = document.getElementById('trackList');
@@ -170,12 +172,30 @@
     return svg;
   }
 
+  function getDisplayName(track) {
+    if (state.nameMode === 'file') return track.rawFilename || track.filename || track.title;
+    return track.title || track.rawFilename || track.filename;
+  }
+
+  function getDownloadFilename(track) {
+    if (state.nameMode === 'file') return track.rawFilename || track.filename || track.title;
+    return track.titledFilename || track.rawFilename || track.filename;
+  }
+
+  function getSubtitle(track) {
+    const primary = getDisplayName(track);
+    if (state.nameMode === 'file') {
+      return track.labelHint && track.labelHint !== primary ? track.labelHint : '';
+    }
+    return track.subtitle && track.subtitle !== primary ? track.subtitle : '';
+  }
+
   function getVisibleTracks() {
     const q = state.searchQuery.trim().toLowerCase();
     return state.tracks.filter((t) => {
       if (state.activeFormat !== 'all' && t.format !== state.activeFormat) return false;
       if (q) {
-        const hay = `${t.title} ${t.filename} ${t.format} ${t.source} ${t.url}`.toLowerCase();
+        const hay = `${t.title} ${t.subtitle || ''} ${t.rawFilename || ''} ${t.filename} ${t.format} ${t.source} ${t.url}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -274,11 +294,15 @@
       const isPlaying = state.playingId === track.id && !audioEl.paused;
       row.className = `track-row${state.playingId === track.id ? ' is-playing' : ''}`;
 
+      const primary = getDisplayName(track);
+      const secondary = getSubtitle(track);
+      const dlFilename = getDownloadFilename(track);
+
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.className = 'glass-check';
       cb.checked = state.selectedIds.has(track.id);
-      cb.setAttribute('aria-label', `Select ${track.title}`);
+      cb.setAttribute('aria-label', `Select ${primary}`);
       cb.addEventListener('change', () => {
         if (cb.checked) state.selectedIds.add(track.id);
         else state.selectedIds.delete(track.id);
@@ -288,7 +312,7 @@
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.className = `${isPlaying ? 'btn-active' : 'btn-passive'} play-circle`;
-      playBtn.setAttribute('aria-label', isPlaying ? `Pause ${track.title}` : `Play ${track.title}`);
+      playBtn.setAttribute('aria-label', isPlaying ? `Pause ${primary}` : `Play ${primary}`);
       playBtn.append(
         makeSvg(
           isPlaying
@@ -305,15 +329,15 @@
       info.className = 'track-info';
       const title = document.createElement('div');
       title.className = 'track-title';
-      title.textContent = track.title || track.filename;
-      title.title = [track.filename, track.subtitle, track.url].filter(Boolean).join('\n');
+      title.textContent = primary;
+      title.title = [primary, secondary, track.url].filter(Boolean).join('\n');
 
       info.append(title);
-      if (track.subtitle) {
+      if (secondary) {
         const sub = document.createElement('div');
         sub.className = 'track-subtitle';
-        sub.textContent = track.subtitle;
-        sub.title = track.subtitle;
+        sub.textContent = secondary;
+        sub.title = secondary;
         info.append(sub);
       }
 
@@ -361,8 +385,8 @@
       const dlBtn = document.createElement('button');
       dlBtn.type = 'button';
       dlBtn.className = 'btn-active-tinted icon-btn-sm';
-      dlBtn.title = `Download ${track.filename}`;
-      dlBtn.setAttribute('aria-label', `Download ${track.title}`);
+      dlBtn.title = `Download ${dlFilename}`;
+      dlBtn.setAttribute('aria-label', `Download ${primary}`);
       dlBtn.append(
         makeSvg([
           ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
@@ -374,9 +398,9 @@
         const res = await chrome.runtime.sendMessage({
           type: 'downloadTrack',
           url: track.url,
-          filename: track.filename,
+          filename: dlFilename,
         });
-        showToast(res?.ok ? `Saving ${track.filename}` : res?.error || 'Download failed');
+        showToast(res?.ok ? `Saving ${dlFilename}` : res?.error || 'Download failed');
       });
 
       actions.append(copyBtn, dlBtn);
@@ -397,7 +421,8 @@
     if (!track || state.previewFallbackTried || state.playingId !== track.id) return false;
     state.previewFallbackTried = true;
     try {
-      const res = await fetch(track.url, { credentials: 'include' });
+      // Omit credentials by default so wildcard CORS (`Access-Control-Allow-Origin: *`) succeeds
+      const res = await fetch(track.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       if (state.playingId !== track.id) return false;
@@ -408,7 +433,7 @@
       await audioEl.play();
       return true;
     } catch {
-      showToast('Preview blocked — try Download button');
+      showToast('Host blocks external preview — play it on the page');
       return false;
     }
   }
@@ -425,7 +450,7 @@
     revokeActiveBlob();
     state.playingId = track.id;
     state.previewFallbackTried = false;
-    playerTitle.textContent = track.title || track.filename;
+    playerTitle.textContent = getDisplayName(track);
     playerCurrent.textContent = '0:00';
     playerDuration.textContent = '0:00';
     playerSeek.value = '0';
@@ -481,7 +506,7 @@
     if (current && !state.previewFallbackTried) {
       tryBlobPreviewFallback(current);
     } else {
-      showToast('Preview blocked — try Download button');
+      showToast('Host blocks external preview — play it on the page');
     }
   });
 
@@ -494,6 +519,12 @@
 
   searchInput.addEventListener('input', () => {
     state.searchQuery = searchInput.value;
+    render();
+  });
+
+  nameModeBtn.addEventListener('click', () => {
+    state.nameMode = state.nameMode === 'title' ? 'file' : 'title';
+    nameModeBtn.textContent = state.nameMode === 'title' ? 'Name: Title' : 'Name: File';
     render();
   });
 
@@ -540,7 +571,7 @@
       const res = await chrome.runtime.sendMessage({
         type: 'downloadTrack',
         url: t.url,
-        filename: t.filename,
+        filename: getDownloadFilename(t),
       });
       if (res?.ok) started++;
     }
@@ -562,10 +593,10 @@
         const track = selected[i];
         zipSelectedBtn.textContent = `Fetching ${i + 1}/${selected.length}...`;
         try {
-          const res = await fetch(track.url, { credentials: 'include' });
+          const res = await fetch(track.url);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = new Uint8Array(await res.arrayBuffer());
-          let name = track.filename || `track-${i + 1}.${track.format || 'mp3'}`;
+          let name = getDownloadFilename(track) || `track-${i + 1}.${track.format || 'mp3'}`;
           const lower = name.toLowerCase();
           if (used.has(lower)) {
             const count = used.get(lower) + 1;
@@ -642,11 +673,6 @@
         tabHost.textContent = state.tabUrl ? new URL(state.tabUrl).hostname : 'Active tab';
       } catch {
         tabHost.textContent = 'Active tab';
-      }
-
-      // Set session Referer header so hotlink-protected previews & ZIP fetches work in the popup
-      if (/^https?:\/\//i.test(state.tabUrl)) {
-        await chrome.runtime.sendMessage({ type: 'setPreviewReferer', pageUrl: state.tabUrl });
       }
 
       const existing = await chrome.runtime.sendMessage({ type: 'getTracks', tabId: tab.id });

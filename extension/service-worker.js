@@ -6,7 +6,6 @@ const AUDIO_EXTENSIONS = [
 const AUDIO_EXT_SET = new Set(AUDIO_EXTENSIONS);
 const BADGE_COLOR = '#ff7e33';
 const MAX_TRACKS_PER_TAB = 300;
-const REFERER_RULE_ID = 9001;
 
 const GENERIC_FILENAMES = new Set([
   'audio', 'sound', 'track', 'song', 'file', 'download', 'stream', 'media', 'play', 'output', 'index',
@@ -142,7 +141,8 @@ function isMeaningfulName(name) {
   return true;
 }
 
-// Prioritize the REAL audio file name itself first, keeping page label as a secondary subtitle!
+// Keep BOTH the real audio filename AND the human-readable page/JSON title
+// so the user can toggle between them cleanly inside the popup!
 function deriveTrackMeta(urlString, serverFilename, contextLabel, extHint) {
   let urlBasename = '';
   try {
@@ -161,27 +161,26 @@ function deriveTrackMeta(urlString, serverFilename, contextLabel, extHint) {
   const cleanUrlFile = urlBasename ? sanitizeFilename(urlBasename, ext || 'mp3') : '';
   const cleanCtx = String(contextLabel || '').replace(/\s+/g, ' ').trim().slice(0, 100);
 
-  let primaryFile = '';
+  let rawFilename = '';
   if (cleanServer && isMeaningfulName(cleanServer)) {
-    primaryFile = cleanServer;
+    rawFilename = cleanServer;
   } else if (cleanUrlFile && isMeaningfulName(cleanUrlFile)) {
-    primaryFile = cleanUrlFile;
+    rawFilename = cleanUrlFile;
   } else if (cleanCtx) {
-    primaryFile = sanitizeFilename(cleanCtx, ext || 'mp3');
+    rawFilename = sanitizeFilename(cleanCtx, ext || 'mp3');
   } else {
-    primaryFile = cleanServer || cleanUrlFile || sanitizeFilename('audio-track', ext || 'mp3');
+    rawFilename = cleanServer || cleanUrlFile || sanitizeFilename('audio-track', ext || 'mp3');
   }
 
-  const title = primaryFile;
-  // Show context subtitle only when it adds useful info beyond the filename
-  const normFile = stripExt(primaryFile).toLowerCase().replace(/[_-]+/g, ' ').trim();
-  const normCtx = cleanCtx.toLowerCase().replace(/[_-]+/g, ' ').trim();
-  const subtitle = cleanCtx && normCtx && normCtx !== normFile ? cleanCtx : '';
+  const displayTitle = cleanCtx || rawFilename;
+  const titledFilename = cleanCtx ? sanitizeFilename(cleanCtx, ext || 'mp3') : rawFilename;
 
   return {
-    title,
-    subtitle,
-    filename: primaryFile,
+    title: displayTitle,
+    rawFilename,
+    titledFilename,
+    subtitle: cleanCtx && stripExt(rawFilename).toLowerCase() !== cleanCtx.toLowerCase() ? rawFilename : '',
+    filename: rawFilename,
     format: ext || 'audio',
   };
 }
@@ -245,22 +244,26 @@ async function upsertTracks(tabId, incoming) {
         }
         if (existing.format === 'audio' && meta.format !== 'audio') {
           existing.format = meta.format;
-          existing.filename = meta.filename;
-          existing.title = meta.title;
+          existing.rawFilename = meta.rawFilename;
+          existing.filename = meta.rawFilename;
+          changed = true;
+        }
+        if (raw.labelHint && (!existing.labelHint || existing.labelHint.length < 2)) {
+          const updated = deriveTrackMeta(url, raw.serverFilename || existing.rawFilename, raw.labelHint, existing.format);
+          existing.labelHint = raw.labelHint;
+          existing.title = updated.title;
+          existing.titledFilename = updated.titledFilename;
+          existing.subtitle = updated.subtitle;
           changed = true;
         }
         if (raw.serverFilename && isMeaningfulName(raw.serverFilename)) {
-          const updatedMeta = deriveTrackMeta(url, raw.serverFilename, existing.subtitle || raw.labelHint || '', existing.format);
-          if (existing.filename !== updatedMeta.filename) {
-            existing.filename = updatedMeta.filename;
-            existing.title = updatedMeta.title;
-            existing.subtitle = updatedMeta.subtitle;
+          const updated = deriveTrackMeta(url, raw.serverFilename, existing.labelHint || '', existing.format);
+          if (existing.rawFilename !== updated.rawFilename) {
+            existing.rawFilename = updated.rawFilename;
+            existing.filename = updated.rawFilename;
+            existing.subtitle = updated.subtitle;
             changed = true;
           }
-        }
-        if (!existing.subtitle && meta.subtitle) {
-          existing.subtitle = meta.subtitle;
-          changed = true;
         }
         if (raw.source === 'network' && existing.source !== 'network') {
           existing.source = 'network';
@@ -276,7 +279,10 @@ async function upsertTracks(tabId, incoming) {
         url,
         title: meta.title,
         subtitle: meta.subtitle,
-        filename: meta.filename,
+        rawFilename: meta.rawFilename,
+        titledFilename: meta.titledFilename,
+        filename: meta.rawFilename,
+        labelHint: raw.labelHint || '',
         format: meta.format,
         source: raw.source || 'network',
         mimeType: raw.mimeType || '',
@@ -301,46 +307,6 @@ async function clearTabTracks(tabId) {
     await chrome.storage.session.remove(key);
     await updateBadge(tabId, 0);
   });
-}
-
-// Configure a session-only declarativeNetRequest rule so inline popup audio previews
-// and ZIP fetches send the source page's Referer header (fixes hotlink-protected 403s!)
-async function setPreviewReferer(pageUrl) {
-  if (!chrome.declarativeNetRequest?.updateSessionRules) return false;
-  const parsed = normalizeTrackUrl(pageUrl);
-  try {
-    if (!parsed) {
-      await chrome.declarativeNetRequest.updateSessionRules({
-        removeRuleIds: [REFERER_RULE_ID],
-      });
-      return true;
-    }
-    const origin = new URL(parsed).origin;
-    await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [REFERER_RULE_ID],
-      addRules: [
-        {
-          id: REFERER_RULE_ID,
-          priority: 1,
-          action: {
-            type: 'modifyHeaders',
-            requestHeaders: [
-              { header: 'Referer', operation: 'set', value: parsed },
-              { header: 'Origin', operation: 'set', value: origin },
-            ],
-          },
-          condition: {
-            initiatorDomains: [chrome.runtime.id],
-            resourceTypes: ['media', 'xmlhttprequest', 'other'],
-          },
-        },
-      ],
-    });
-    return true;
-  } catch (err) {
-    console.warn('Could not update Referer rule:', err);
-    return false;
-  }
 }
 
 // Observe real audio network responses (including extensionless audio/* streams)
@@ -403,7 +369,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ? Number(message.tabId)
         : sender?.tab?.id;
 
-      // Auto-reported from content-scanner.js on page load / DOM mutation / main-world hook
       if (message?.type === 'reportTracks') {
         if (Number.isInteger(tabId) && tabId >= 0 && Array.isArray(message.tracks)) {
           await upsertTracks(tabId, message.tracks);
@@ -424,12 +389,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      if (message?.type === 'setPreviewReferer') {
-        const ok = await setPreviewReferer(message.pageUrl || '');
-        sendResponse({ ok });
-        return;
-      }
-
       if (message?.type === 'scanTab') {
         if (!Number.isInteger(tabId) || tabId < 0) {
           sendResponse({ ok: false, error: 'Invalid tab.' });
@@ -441,10 +400,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             files: ['content-scanner.js'],
           });
         } catch {
-          // Some frames/restricted pages cannot be injected — still return stored network tracks
+          // Restricted pages cannot be injected — still return stored tracks
         }
-        // Give async deep script scan a brief moment to report back
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 300));
         const tracks = await getStoredTracks(tabId);
         sendResponse({ ok: true, tracks });
         return;
