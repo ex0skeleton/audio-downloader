@@ -6,10 +6,10 @@ Catch direct audio files from webpages, preview them inline, and download indivi
 
 Works directly inside your browser as pages load or play audio — including JavaScript-loaded audio, logged-in pages, and sites that block external fetches (`403` / CORS).
 
-**Download:** [`audio-catcher-extension-v1.2.0.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension-v1.2.0.zip) (or latest [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip))
+**Download:** [`audio-catcher-extension-v1.3.0.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension-v1.3.0.zip) (or latest [`audio-catcher-extension.zip`](https://ex0skeleton.github.io/audio-downloader/audio-catcher-extension.zip))
 
 ### Install (Free — No Store Account Needed)
-1. Download and unzip `audio-catcher-extension-v1.2.0.zip` into a **permanent folder** you won't move or delete (for example, `C:\Users\<you>\Extensions\audio-catcher\`).
+1. Download and unzip `audio-catcher-extension-v1.3.0.zip` into a **permanent folder** you won't move or delete (for example, `C:\Users\<you>\Extensions\audio-catcher\`).
 2. Open `brave://extensions`, `chrome://extensions`, or `edge://extensions`.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and select the unzipped folder containing `manifest.json`.

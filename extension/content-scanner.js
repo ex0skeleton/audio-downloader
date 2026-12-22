@@ -316,6 +316,283 @@
     }
   }
 
+  function findActiveUiTitle() {
+    // 1. Active playing row with pause button
+    const pauseBtn = document.querySelector(
+      'button[aria-label="pause" i], [data-testid="PlayPauseButton"][aria-label="pause" i]'
+    );
+    if (pauseBtn) {
+      const rowLabel = getContextLabel(pauseBtn);
+      if (rowLabel) return rowLabel;
+    }
+    // 2. Active row styled/marked as playing
+    const activeRow = document.querySelector(
+      '[aria-current="true"], [data-playing="true"], tr.bg-gray-600'
+    );
+    if (activeRow) {
+      const label = getContextLabel(activeRow);
+      if (label) return label;
+    }
+    // 3. Common persistent bottom player track title element
+    const playerTitle = document.querySelector(
+      '[class*="player"] [data-testid="audio-name"], footer [data-testid="audio-name"], [class*="now-playing"] [class*="title"]'
+    );
+    if (playerTitle) {
+      const label = cleanLabel(playerTitle.textContent);
+      if (label) return label;
+    }
+    return '';
+  }
+
+  // -------------------------------------------------------------------
+  // IDM-style AetherGlass Floating Download Pill (top frame only, closed Shadow DOM)
+  // -------------------------------------------------------------------
+  let overlayEnabled = true;
+  let overlayDismissed = false;
+  let overlayHost = null;
+  let overlayShadow = null;
+  let currentPillTrack = null;
+
+  function ensureOverlay() {
+    if (window !== window.top || overlayHost) return overlayShadow;
+    if (!document.body) return null;
+
+    overlayHost = document.createElement('div');
+    overlayHost.id = '__audio-catcher-pill-host';
+    overlayHost.style.cssText = 'all:initial;position:fixed;right:18px;bottom:76px;z-index:2147483646;pointer-events:none;';
+    overlayShadow = overlayHost.attachShadow({ mode: 'closed' });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      .ac-pill {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        max-width: 360px;
+        padding: 8px 10px 8px 9px;
+        border-radius: 18px;
+        background: rgba(34, 38, 46, 0.90);
+        backdrop-filter: blur(18px) saturate(1.25);
+        -webkit-backdrop-filter: blur(18px) saturate(1.25);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-top: 1px solid rgba(255, 255, 255, 0.30);
+        box-shadow: 0 0 22px rgba(255, 126, 51, 0.28), 0 14px 30px -8px rgba(0, 0, 0, 0.62);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+        color: #f8fafc;
+        animation: acIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes acIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .ac-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 10px;
+        background: #ff7e33;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+      }
+      .ac-meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ac-title {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ac-sub {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 9.5px;
+        color: #99f6e4;
+      }
+      .ac-dl {
+        background: #ff7e33;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 14px;
+        padding: 5px 11px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .ac-dl:hover { filter: brightness(1.08); }
+      .ac-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: rgba(0, 255, 238, 0.09);
+        color: #e2e8f0;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        cursor: pointer;
+        font-size: 13px;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .ac-btn:hover { background: rgba(0, 255, 238, 0.18); color: #fff; }
+      [hidden] { display: none !important; }
+    `;
+
+    const pill = document.createElement('div');
+    pill.className = 'ac-pill';
+    pill.hidden = true;
+
+    const icon = document.createElement('div');
+    icon.className = 'ac-icon';
+    icon.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+
+    const meta = document.createElement('div');
+    meta.className = 'ac-meta';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'ac-title';
+    const subEl = document.createElement('div');
+    subEl.className = 'ac-sub';
+    meta.append(titleEl, subEl);
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'ac-dl';
+    dlBtn.textContent = 'Download';
+    dlBtn.addEventListener('click', () => {
+      if (!currentPillTrack) return;
+      const ext = getExt(currentPillTrack.url) || currentPillTrack.format || 'mp3';
+      const base = currentPillTrack.labelHint || currentPillTrack.rawName || 'audio-track';
+      const filename = new RegExp(`\\.(${AUDIO_EXTENSIONS.join('|')})$`, 'i').test(base) ? base : `${base}.${ext}`;
+      chrome.runtime.sendMessage({
+        type: 'downloadTrack',
+        url: currentPillTrack.url,
+        filename,
+      }).catch(() => {});
+      dlBtn.textContent = 'Saving...';
+      setTimeout(() => { dlBtn.textContent = 'Download'; }, 1800);
+    });
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'ac-btn';
+    copyBtn.title = 'Copy audio URL';
+    copyBtn.textContent = '⧉';
+    copyBtn.addEventListener('click', async () => {
+      if (!currentPillTrack) return;
+      try {
+        await navigator.clipboard.writeText(currentPillTrack.url);
+        copyBtn.textContent = '✓';
+        setTimeout(() => { copyBtn.textContent = '⧉'; }, 1200);
+      } catch {
+        // ignore
+      }
+    });
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'ac-btn';
+    closeBtn.title = 'Hide bar for this page';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => {
+      overlayDismissed = true;
+      pill.hidden = true;
+    });
+
+    pill.append(icon, meta, dlBtn, copyBtn, closeBtn);
+    overlayShadow.append(style, pill);
+    document.body.append(overlayHost);
+    return overlayShadow;
+  }
+
+  function showFloatingPill(track) {
+    if (window !== window.top || !overlayEnabled || overlayDismissed) return;
+    if (!track || !track.url) return;
+    const shadow = ensureOverlay();
+    if (!shadow) return;
+    const rawName = (() => {
+      try {
+        return decodeURIComponent(new URL(track.url).pathname.split('/').pop() || 'audio-track');
+      } catch {
+        return 'audio-track';
+      }
+    })();
+    currentPillTrack = {
+      url: track.url,
+      format: (track.format || getExt(track.url) || 'audio').toUpperCase(),
+      labelHint: track.labelHint || '',
+      rawName,
+    };
+    const pill = shadow.querySelector('.ac-pill');
+    const titleEl = shadow.querySelector('.ac-title');
+    const subEl = shadow.querySelector('.ac-sub');
+    titleEl.textContent = currentPillTrack.labelHint || rawName;
+    titleEl.title = `${currentPillTrack.labelHint ? currentPillTrack.labelHint + '\n' : ''}${track.url}`;
+    subEl.textContent = `${currentPillTrack.format} · ${track.source || 'audio'}`;
+    pill.hidden = false;
+  }
+
+  function hideFloatingPill() {
+    if (!overlayShadow) return;
+    const pill = overlayShadow.querySelector('.ac-pill');
+    if (pill) pill.hidden = true;
+  }
+
+  if (window === window.top) {
+    try {
+      chrome.storage.local.get({ overlayEnabled: true }).then((prefs) => {
+        overlayEnabled = prefs.overlayEnabled !== false;
+        if (!overlayEnabled) hideFloatingPill();
+      }).catch(() => {});
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.overlayEnabled) {
+          overlayEnabled = changes.overlayEnabled.newValue !== false;
+          if (!overlayEnabled) hideFloatingPill();
+          else if (currentPillTrack && !overlayDismissed) showFloatingPill(currentPillTrack);
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  // Hover mini Download badge directly over native `<audio>` elements (IDM-style)
+  const badgedAudioEls = new WeakSet();
+  function attachAudioHoverButtons() {
+    document.querySelectorAll('audio').forEach((el) => {
+      if (badgedAudioEls.has(el)) return;
+      badgedAudioEls.add(el);
+      el.addEventListener('mouseenter', () => {
+        const src = el.currentSrc || el.getAttribute('src');
+        if (!src) return;
+        try {
+          const abs = new URL(src, pageUrl).href;
+          showFloatingPill({
+            url: abs,
+            source: '<audio>',
+            format: getExt(abs) || 'audio',
+            labelHint: getContextLabel(el),
+          });
+        } catch {
+          // ignore invalid URL
+        }
+      });
+    });
+  }
+
   if (!window.__audioCatcherScannerReady) {
     window.__audioCatcherScannerReady = true;
 
@@ -323,24 +600,44 @@
       if (event.source !== window || !event.data || event.data.__audioCatcher !== true) return;
       const { url, source, labelHint } = event.data;
       if (!url || typeof url !== 'string') return;
-      sendTracks([
-        {
-          url,
-          source: source || 'js-audio',
-          format: getExt(url) || 'audio',
-          mimeType: '',
-          labelHint: typeof labelHint === 'string' ? labelHint : '',
-        },
-      ]);
+      const initialLabel = (typeof labelHint === 'string' && labelHint) || findActiveUiTitle() || '';
+      const entry = {
+        url,
+        source: source || 'js-audio',
+        format: getExt(url) || 'audio',
+        mimeType: '',
+        labelHint: initialLabel,
+      };
+      sendTracks([entry]);
+      showFloatingPill(entry);
+
+      // Re-check the active row / player title shortly after playback starts
+      // so SPA frameworks (React/Next.js) have finished rendering the active track name
+      if (!initialLabel) {
+        for (const delay of [250, 800]) {
+          setTimeout(() => {
+            const lateLabel = findActiveUiTitle();
+            if (lateLabel) {
+              const updated = { ...entry, labelHint: lateLabel };
+              sendTracks([updated]);
+              if (currentPillTrack && currentPillTrack.url === url) {
+                showFloatingPill(updated);
+              }
+            }
+          }, delay);
+        }
+      }
     });
 
     // Auto-scan immediately on page load so users don't have to press Play first
     scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
+    attachAudioHoverButtons();
 
     let mutateTimer = null;
     const observer = new MutationObserver(() => {
       clearTimeout(mutateTimer);
       mutateTimer = setTimeout(() => {
+        attachAudioHoverButtons();
         scanDocument({ includeScripts: false }).then(sendTracks).catch(() => {});
       }, 900);
     });
@@ -365,6 +662,7 @@
       return false;
     });
   } else {
+    attachAudioHoverButtons();
     scanDocument({ includeScripts: true }).then(sendTracks).catch(() => {});
   }
 })();

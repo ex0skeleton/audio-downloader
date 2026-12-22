@@ -9,6 +9,7 @@
     activeFormat: 'all',
     searchQuery: '',
     nameMode: 'title', // 'title' | 'file'
+    overlayEnabled: true,
     playingId: null,
     activeBlobUrl: null,
     previewFallbackTried: false,
@@ -20,6 +21,7 @@
   const clearBtn = document.getElementById('clearBtn');
   const searchInput = document.getElementById('searchInput');
   const nameModeBtn = document.getElementById('nameModeBtn');
+  const overlayToggleBtn = document.getElementById('overlayToggleBtn');
   const formatBar = document.getElementById('formatBar');
   const formatTrack = document.getElementById('formatTrack');
   const trackList = document.getElementById('trackList');
@@ -528,6 +530,19 @@
     render();
   });
 
+  function syncOverlayBtn() {
+    overlayToggleBtn.textContent = state.overlayEnabled ? 'Float: On' : 'Float: Off';
+    overlayToggleBtn.setAttribute('aria-pressed', state.overlayEnabled ? 'true' : 'false');
+    overlayToggleBtn.className = `${state.overlayEnabled ? 'btn-active-tinted' : 'btn-passive'} name-mode-btn`;
+  }
+
+  overlayToggleBtn.addEventListener('click', async () => {
+    state.overlayEnabled = !state.overlayEnabled;
+    syncOverlayBtn();
+    await chrome.storage.local.set({ overlayEnabled: state.overlayEnabled });
+    showToast(state.overlayEnabled ? 'Floating download bar enabled' : 'Floating download bar hidden');
+  });
+
   selectAllCheckbox.addEventListener('change', () => {
     const visible = getVisibleTracks();
     for (const t of visible) {
@@ -662,6 +677,10 @@
   async function init() {
     updateSlider(playerSeek);
     try {
+      const prefs = await chrome.storage.local.get({ overlayEnabled: true });
+      state.overlayEnabled = prefs.overlayEnabled !== false;
+      syncOverlayBtn();
+
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab || !Number.isInteger(tab.id)) {
         tabHost.textContent = 'No active tab';
